@@ -10,6 +10,26 @@ sys.path.insert(0, str(ROOT / "src"))
 
 
 class FoundationTests(unittest.TestCase):
+    def test_model_manager_detects_local_xtts_files_without_ai_imports(self):
+        from ro_audio_studio.services import model_manager
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            model_dir = root / model_manager.MODEL_FOLDER
+            model_dir.mkdir()
+            (model_dir / "config.json").write_text("{}", encoding="utf-8")
+            (model_dir / "model.pth").write_bytes(b"weights")
+            with patch.object(model_manager, "_cache_roots", return_value=(root,)):
+                result = model_manager.inspect_model()
+            self.assertTrue(result["installed"])
+            self.assertEqual(Path(result["weights_path"]), model_dir / "model.pth")
+
+    def test_model_manager_reports_missing_model_without_downloading(self):
+        from ro_audio_studio.services import model_manager
+        with patch.object(model_manager, "_cache_roots", return_value=()):
+            result = model_manager.inspect_model()
+        self.assertFalse(result["installed"])
+        self.assertIsNone(result["path"])
+
     def test_romanian_voice_presets_are_available_and_valid(self):
         from ro_audio_studio.services.voice_presets import get_preset, list_presets
         self.assertEqual(len(list_presets()), 6)
