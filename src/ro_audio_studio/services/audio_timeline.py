@@ -1,4 +1,4 @@
-"""Non-destructive WAV segment timeline utilities."""
+"""Non-destructive WAV segment timeline and project mixer utilities."""
 from __future__ import annotations
 
 import array
@@ -15,13 +15,21 @@ def combine_segments(
     volumes: list[float] | None = None,
     fade_ins_ms: list[int] | None = None,
     fade_outs_ms: list[int] | None = None,
+    master_volume: float = 1.0,
+    crossfade_ms: int = 0,
 ) -> Path:
-    """Combine WAV segments with per-segment gain and linear fades, preserving sources."""
+    """Render a timeline with per-clip effects and project mixing, preserving sources.
+
+    When crossfade_ms is nonzero it replaces the inter-segment silence (gap_ms).
+    """
     if not paths:
         raise ValueError("Adaugă cel puțin un segment audio.")
     if isinstance(gap_ms, bool) or not isinstance(gap_ms, int) or not 0 <= gap_ms <= 3000:
         raise ValueError("Pauza trebuie să fie între 0 și 3000 ms.")
-
+    if isinstance(crossfade_ms, bool) or not isinstance(crossfade_ms, int) or not 0 <= crossfade_ms <= 3000:
+        raise ValueError("Crossfade-ul trebuie să fie între 0 și 3000 ms.")
+    if isinstance(master_volume, bool) or not isinstance(master_volume, (int, float)) or not 0.0 <= float(master_volume) <= 2.0:
+        raise ValueError("Volumul master trebuie să fie între 0% și 200%.")
     source_paths = [Path(item).expanduser() for item in paths]
     if volumes is None:
         volumes = [1.0] * len(source_paths)
@@ -49,9 +57,9 @@ def combine_segments(
     if any(path.resolve() == target.resolve() for path in source_paths):
         raise ValueError("Fișierul exportat trebuie să fie diferit de segmentele sursă.")
 
-    audio_frames = []
+    segments = []
     params = None
-    for path in source_paths:
+    for index, path in enumerate(source_paths):
         if not path.is_file():
             raise FileNotFoundError(f"Segmentul nu există: {path}")
         try:
@@ -63,70 +71,96 @@ def combine_segments(
                     params = current
                 elif current != params:
                     raise ValueError("Toate segmentele trebuie să aibă același format audio și aceeași frecvență.")
-                audio_frames.append(wav.readframes(wav.getnframes()))
+                raw = wav.readframes(wav.getnframes())
         except (wave.Error, EOFError) as exc:
             raise ValueError(f"Fișier WAV invalid: {path.name}") from exc
+        samples = array.array("h")
+        samples.frombytes(raw)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        channels = current[0]
+        frame_count = len(samples) // channels
+        fade_in = min(int(current[2] * fade_ins[index] / 1000), frame_count)
+        fade_out = min(int(current[2] * fade_outs[index] / 1000), frame_count)
+        gain = gains[index]
+        for frame in range(frame_count):
+            envelope = 1.0
+            if fade_in and frame < fade_in:
+                envelope *= frame / max(1, fade_in)
+            remaining = frame_count - 1 - frame
+            if fade_out and remaining < fade_out:
+                envelope *= remaining / max(1, fade_out)
+            factor = gain * envelope
+            if factor != 1.0:
+                for channel in range(channels):
+                    pos = frame * channels + channel
+                    samples[pos] = max(-32768, min(32767, int(round(samples[pos] * factor))))
+        segments.append(samples)
 
-    channels, width, rate, _ = params
-    silence = b"\x00" * int(rate * gap_ms / 1000) * channels * width
+    channels, _width, rate, _compression = params
+    combined = array.array("h")
+    gap_frames = int(rate * gap_ms / 1000)
+    crossfade_frames = int(rate * crossfade_ms / 1000)
+    for index, segment in enumerate(segments):
+        if index == 0:
+            combined.extend(segment)
+            continue
+        if crossfade_frames:
+            overlap = min(crossfade_frames, len(combined) // channels, len(segment) // channels)
+            if overlap:
+                start = len(combined) - overlap * channels
+                for frame in range(overlap):
+                    incoming = frame / max(1, overlap - 1)
+                    outgoing = 1.0 - incoming
+                    for channel in range(channels):
+                        pos = start + frame * channels + channel
+                        mixed = combined[pos] * outgoing + segment[frame * channels + channel] * incoming
+                        combined[pos] = max(-32768, min(32767, int(round(mixed))))
+                combined.extend(segment[overlap * channels:])
+            else:
+                combined.extend(segment)
+        else:
+            combined.extend([0] * (gap_frames * channels))
+            combined.extend(segment)
+
+    master = float(master_volume)
+    if master != 1.0:
+        for index, sample in enumerate(combined):
+            combined[index] = max(-32768, min(32767, int(round(sample * master))))
+    if sys.byteorder != "little":
+        combined.byteswap()
     target.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(target), "wb") as output:
         output.setnchannels(channels)
-        output.setsampwidth(width)
+        output.setsampwidth(2)
         output.setframerate(rate)
-        for index, frames in enumerate(audio_frames):
-            if index:
-                output.writeframes(silence)
-            gain = gains[index]
-            fade_in_frames = min(int(rate * fade_ins[index] / 1000), len(frames) // (2 * channels))
-            fade_out_frames = min(int(rate * fade_outs[index] / 1000), len(frames) // (2 * channels))
-            if (gain != 1.0 or fade_in_frames or fade_out_frames) and frames:
-                samples = array.array("h")
-                samples.frombytes(frames)
-                if sys.byteorder != "little":
-                    samples.byteswap()
-                frame_count = len(samples) // channels
-                for frame in range(frame_count):
-                    envelope = 1.0
-                    if fade_in_frames and frame < fade_in_frames:
-                        envelope *= frame / max(1, fade_in_frames)
-                    remaining = frame_count - 1 - frame
-                    if fade_out_frames and remaining < fade_out_frames:
-                        envelope *= remaining / max(1, fade_out_frames)
-                    factor = gain * envelope
-                    if factor != 1.0:
-                        for channel in range(channels):
-                            sample_index = frame * channels + channel
-                            samples[sample_index] = max(-32768, min(32767, int(round(samples[sample_index] * factor))))
-                if sys.byteorder != "little":
-                    samples.byteswap()
-                frames = samples.tobytes()
-            output.writeframes(frames)
+        output.writeframes(combined.tobytes())
     return target
 
 
-def render_segment_preview(
-    source: str | Path,
-    destination: str | Path,
-    volume: float = 1.0,
-    fade_in_ms: int = 0,
-    fade_out_ms: int = 0,
-) -> Path:
+def render_segment_preview(source, destination, volume=1.0, fade_in_ms=0, fade_out_ms=0):
     """Render one segment's current timeline effects to a separate preview WAV."""
     return combine_segments(
-        [source],
-        destination,
-        gap_ms=0,
-        volumes=[volume],
-        fade_ins_ms=[fade_in_ms],
-        fade_outs_ms=[fade_out_ms],
+        [source], destination, gap_ms=0, volumes=[volume],
+        fade_ins_ms=[fade_in_ms], fade_outs_ms=[fade_out_ms],
+    )
+
+
+def render_timeline_preview(
+    paths, destination, gap_ms=250, volumes=None, fade_ins_ms=None,
+    fade_outs_ms=None, master_volume=1.0, crossfade_ms=0,
+):
+    """Render the complete project mix to a temporary WAV for auditioning."""
+    return combine_segments(
+        paths, destination, gap_ms=gap_ms, volumes=volumes,
+        fade_ins_ms=fade_ins_ms, fade_outs_ms=fade_outs_ms,
+        master_volume=master_volume, crossfade_ms=crossfade_ms,
     )
 
 
 def waveform_peaks(source: str | Path, points: int = 500) -> list[float]:
     """Return normalized peak amplitudes for a compact PCM16 waveform preview."""
     import struct
-
     if isinstance(points, bool) or not isinstance(points, int) or points < 1:
         raise ValueError("Numărul de puncte trebuie să fie un întreg pozitiv.")
     path = Path(source).expanduser()
@@ -134,8 +168,7 @@ def waveform_peaks(source: str | Path, points: int = 500) -> list[float]:
         raise FileNotFoundError(f"Fișierul nu există: {path}")
     try:
         with wave.open(str(path), "rb") as wav:
-            channels = wav.getnchannels()
-            width = wav.getsampwidth()
+            channels, width = wav.getnchannels(), wav.getsampwidth()
             if channels not in (1, 2) or width != 2 or wav.getcomptype() != "NONE":
                 raise ValueError("Forma de undă necesită WAV PCM pe 16 biți, mono sau stereo.")
             total_frames = wav.getnframes()
@@ -152,8 +185,7 @@ def waveform_peaks(source: str | Path, points: int = 500) -> list[float]:
                 samples = struct.unpack("<" + "h" * sample_count, raw)
                 peak = 0
                 for index in range(0, len(samples), channels):
-                    frame_peak = max(abs(value) for value in samples[index:index + channels])
-                    peak = max(peak, frame_peak)
+                    peak = max(peak, max(abs(value) for value in samples[index:index + channels]))
                 peaks.append(peak / 32768.0)
             return peaks
     except (wave.Error, EOFError) as exc:
