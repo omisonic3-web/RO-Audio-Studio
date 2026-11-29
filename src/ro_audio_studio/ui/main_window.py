@@ -17,9 +17,9 @@ class MainWindow:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(f"{APP_NAME} · v{APP_VERSION}")
-        self.root.geometry("1040x760")
-        self.root.minsize(820, 620)
-        self.root.configure(bg="#10141c")
+        self.root.geometry("1240x860")
+        self.root.minsize(980, 700)
+        self.root.configure(bg="#0b1020")
         self.text_value = tk.StringVar()
         self.reference_value = tk.StringVar()
         self.output_value = tk.StringVar(value=str(OUTPUT_DIR / "voce_romana.wav"))
@@ -46,24 +46,88 @@ class MainWindow:
             style.theme_use("clam")
         except tk.TclError:
             pass
-        style.configure("TFrame", background="#10141c")
-        style.configure("Panel.TFrame", background="#19212d")
-        style.configure("TLabel", background="#10141c", foreground="#e8edf5", font=("Segoe UI", 10))
-        style.configure("Muted.TLabel", background="#10141c", foreground="#9aa8ba", font=("Segoe UI", 9))
-        style.configure("Panel.TLabel", background="#19212d", foreground="#e8edf5", font=("Segoe UI", 10))
-        style.configure("Title.TLabel", background="#10141c", foreground="#ffffff", font=("Segoe UI Semibold", 23))
-        style.configure("Accent.TButton", font=("Segoe UI Semibold", 10), padding=(16, 10))
-        style.configure("TNotebook", background="#10141c", borderwidth=0)
-        style.configure("TNotebook.Tab", padding=(15, 10), background="#202a38", foreground="#dce5f1")
-        style.map("TNotebook.Tab", background=[("selected", "#315f91")], foreground=[("selected", "#ffffff")])
+
+        # Paletă premium: grafit, suprafețe ridicate și accent violet-albastru.
+        self.colors = {
+            "background": "#0b1020",
+            "surface": "#121a2b",
+            "surface_alt": "#182338",
+            "border": "#26344d",
+            "text": "#f4f7ff",
+            "muted": "#91a0b8",
+            "accent": "#7c8cff",
+            "accent_hover": "#6879f2",
+            "success": "#55d6a5",
+        }
+        bg = self.colors["background"]
+        surface = self.colors["surface"]
+        surface_alt = self.colors["surface_alt"]
+        text = self.colors["text"]
+        muted = self.colors["muted"]
+        accent = self.colors["accent"]
+
+        style.configure(".", font=("Segoe UI", 10))
+        style.configure("TFrame", background=bg)
+        style.configure("Panel.TFrame", background=surface, relief="flat")
+        style.configure("TLabel", background=bg, foreground=text, font=("Segoe UI", 10))
+        style.configure("Muted.TLabel", background=bg, foreground=muted, font=("Segoe UI", 9))
+        style.configure("Panel.TLabel", background=surface, foreground=text, font=("Segoe UI", 10))
+        style.configure("Title.TLabel", background=bg, foreground=text, font=("Segoe UI Semibold", 25))
+        style.configure("Eyebrow.TLabel", background=bg, foreground=accent, font=("Segoe UI Semibold", 9))
+        style.configure("TButton", background=surface_alt, foreground=text, borderwidth=0,
+                        padding=(12, 8), font=("Segoe UI Semibold", 9), focusthickness=0)
+        style.map("TButton", background=[("active", "#263653"), ("disabled", "#182033")],
+                  foreground=[("disabled", "#66738a")])
+        style.configure("Accent.TButton", background=accent, foreground="#ffffff",
+                        font=("Segoe UI Semibold", 10), padding=(18, 11), borderwidth=0)
+        style.map("Accent.TButton", background=[("active", self.colors["accent_hover"]),
+                                                ("disabled", "#3c4568")])
+        style.configure("TEntry", fieldbackground=surface_alt, foreground=text,
+                        insertcolor=text, bordercolor=self.colors["border"], padding=8)
+        style.configure("TCombobox", fieldbackground=surface_alt, background=surface_alt,
+                        foreground=text, arrowcolor=text, padding=7)
+        style.map("TCombobox", fieldbackground=[("readonly", surface_alt)],
+                  foreground=[("readonly", text)])
+        style.configure("TCheckbutton", background=bg, foreground=text, padding=4)
+        style.map("TCheckbutton", background=[("active", bg)], foreground=[("active", text)])
+        style.configure("TLabelframe", background=bg, foreground=muted, bordercolor=self.colors["border"])
+        style.configure("TLabelframe.Label", background=bg, foreground=accent,
+                        font=("Segoe UI Semibold", 9))
+        style.configure("TNotebook", background=bg, borderwidth=0, tabmargins=(0, 0, 0, 0))
+        style.configure("TNotebook.Tab", padding=(18, 12), background=surface,
+                        foreground=muted, borderwidth=0, font=("Segoe UI Semibold", 9))
+        style.map("TNotebook.Tab", background=[("selected", surface_alt), ("active", "#202e47")],
+                  foreground=[("selected", text), ("active", text)])
+        style.configure("Horizontal.TScale", background=bg, troughcolor=surface_alt)
+        style.configure("TSpinbox", fieldbackground=surface_alt, foreground=text,
+                        arrowcolor=text, padding=5)
 
     def _build(self):
-        outer = ttk.Frame(self.root, padding=24)
+        outer = ttk.Frame(self.root, padding=(22, 18))
         outer.pack(fill="both", expand=True)
+
         header = ttk.Frame(outer)
-        header.pack(fill="x", pady=(0, 20))
-        ttk.Label(header, text="RO AUDIO STUDIO", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(header, text="Studio local pentru voci românești și producție audio", style="Muted.TLabel").pack(anchor="w", pady=(4, 0))
+        header.pack(fill="x", pady=(0, 18))
+        brand = ttk.Frame(header)
+        brand.pack(side="left", fill="x", expand=True)
+        mark = tk.Label(brand, text="R", bg="#7c8cff", fg="#ffffff",
+                        font=("Segoe UI Black", 17), width=2, height=1, padx=4, pady=3)
+        mark.pack(side="left", padx=(0, 12))
+        title_area = ttk.Frame(brand)
+        title_area.pack(side="left", fill="x")
+        ttk.Label(title_area, text="RO AUDIO STUDIO", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(title_area, text="CREATIVE AUDIO WORKSPACE  ·  ROMÂNĂ FIRST",
+                  style="Eyebrow.TLabel").pack(anchor="w", pady=(1, 0))
+
+        system_chip = tk.Label(header, text="●  LOCAL  ·  CPU MODE",
+                               bg="#142b2b", fg="#75dfb7",
+                               font=("Segoe UI Semibold", 9), padx=13, pady=8)
+        system_chip.pack(side="right", padx=(10, 0))
+        version_chip = tk.Label(header, text=f"v{APP_VERSION}",
+                                bg="#182338", fg="#aab8d0",
+                                font=("Segoe UI", 9), padx=11, pady=8)
+        version_chip.pack(side="right")
+
         notebook = ttk.Notebook(outer)
         notebook.pack(fill="both", expand=True)
         voice_tab = ttk.Frame(notebook, padding=18)
@@ -87,7 +151,7 @@ class MainWindow:
         ttk.Button(footer, text="Diagnostic sistem", command=self._show_diagnostics).pack(side="right")
 
     def _build_voice_tab(self, parent):
-        ttk.Label(parent, text="Generator vocal", font=("Segoe UI Semibold", 16)).pack(anchor="w")
+        ttk.Label(parent, text="Creează vocea ta", font=("Segoe UI Semibold", 18)).pack(anchor="w")
         ttk.Label(parent, text="Scrie textul în română, selectează o înregistrare vocală de referință și generează un fișier WAV.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 14))
         ttk.Label(parent, text="Text de transformat în vorbire").pack(anchor="w")
         self.text_box = tk.Text(parent, height=8, wrap="word", bg="#19212d", fg="#f0f4fa", insertbackground="#ffffff", relief="flat", padx=12, pady=12, font=("Segoe UI", 11))
@@ -134,7 +198,7 @@ class MainWindow:
         self.download_model_button.pack(side="left", padx=8)
 
     def _build_library_tab(self, parent):
-        ttk.Label(parent, text="Biblioteca vocală locală", font=("Segoe UI Semibold", 16)).pack(anchor="w")
+        ttk.Label(parent, text="Biblioteca vocală", font=("Segoe UI Semibold", 18)).pack(anchor="w")
         ttk.Label(parent, text="Păstrează organizate înregistrările WAV folosite ca referințe pentru XTTS-v2. Fișierele și descrierile rămân pe calculatorul tău.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 12))
         self.voice_list = tk.Listbox(parent, height=13, bg="#19212d", fg="#f0f4fa", selectbackground="#315f91", selectforeground="#ffffff", relief="flat", highlightthickness=0, font=("Segoe UI", 10), activestyle="none")
         self.voice_list.pack(fill="both", expand=True, pady=(0, 12))
@@ -149,7 +213,7 @@ class MainWindow:
         ttk.Label(parent, textvariable=self.library_status, style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(12, 0))
 
     def _build_sound_tab(self, parent):
-        ttk.Label(parent, text="Producție audio", font=("Segoe UI Semibold", 16)).pack(anchor="w")
+        ttk.Label(parent, text="Sunete & muzică", font=("Segoe UI Semibold", 18)).pack(anchor="w")
         ttk.Label(parent, text="Spațiu pregătit pentru efecte sonore, ambianțe și muzică instrumentală. Procesarea WAV este disponibilă în fila următoare.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 18))
         for title, description in [
             ("Efecte sonore", "UI, jocuri, mecanice, magice și cinematice"),
@@ -162,7 +226,7 @@ class MainWindow:
             ttk.Label(card, text=description, style="Panel.TLabel").pack(anchor="w", pady=(4, 0))
 
     def _build_process_tab(self, parent):
-        ttk.Label(parent, text="Procesare fișiere WAV", font=("Segoe UI Semibold", 16)).pack(anchor="w")
+        ttk.Label(parent, text="Procesare audio", font=("Segoe UI Semibold", 18)).pack(anchor="w")
         ttk.Label(parent, text="Instrumente locale, fără AI și fără dependențe suplimentare. Originalul nu este modificat.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 18))
         source = ttk.Frame(parent)
         source.pack(fill="x", pady=6)
@@ -202,7 +266,7 @@ class MainWindow:
         self.timeline_volumes = []
         self.timeline_volume_value = tk.DoubleVar(value=100.0)
         self.timeline_gap = tk.IntVar(value=250)
-        ttk.Label(parent, text="Editor vocal · timeline", font=("Segoe UI Semibold", 16)).pack(anchor="w")
+        ttk.Label(parent, text="Editor de segmente", font=("Segoe UI Semibold", 18)).pack(anchor="w")
         ttk.Label(parent, text="Încarcă folderul cu segmente WAV generate. Reordonarea și eliminarea sunt non-distructive: fișierele originale nu sunt șterse sau modificate.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 14))
         source = ttk.Frame(parent)
         source.pack(fill="x", pady=(0, 10))
