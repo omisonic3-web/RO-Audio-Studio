@@ -65,7 +65,7 @@ def process_wav(
         peak = max(abs(value) for value in samples)
         if peak:
             target = 32767 * (10 ** (target_peak_db / 20))
-            gain = min(target / peak, 20.0)
+            gain = target / peak
             samples = [max(-32768, min(32767, int(round(value * gain)))) for value in samples]
 
     fade_frames = min(int(rate * fade_ms / 1000), frame_count // 2)
