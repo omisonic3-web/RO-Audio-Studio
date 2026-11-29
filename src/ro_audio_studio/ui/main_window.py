@@ -159,7 +159,7 @@ class MainWindow:
         for key, glyph, label, group in sections:
             if group:
                 tk.Label(sidebar, text=group, bg="#10182a", fg="#71819c",
-                         font=("Segoe UI Semibold", 8), padx=18, pady=(18, 8)).pack(anchor="w")
+                         font=("Segoe UI Semibold", 8), padx=18, pady=12).pack(anchor="w")
             button = tk.Button(
                 sidebar, text=f"  {glyph}     {label}", anchor="w",
                 command=lambda selected=key: self._show_section(selected),
