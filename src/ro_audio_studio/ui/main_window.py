@@ -70,14 +70,17 @@ class MainWindow:
         library_tab = ttk.Frame(notebook, padding=18)
         sound_tab = ttk.Frame(notebook, padding=18)
         process_tab = ttk.Frame(notebook, padding=18)
+        timeline_tab = ttk.Frame(notebook, padding=18)
         notebook.add(voice_tab, text="  VOCE ROMÂNEASCĂ  ")
         notebook.add(library_tab, text="  BIBLIOTECĂ VOCALĂ  ")
         notebook.add(sound_tab, text="  SUNETE & MUZICĂ  ")
         notebook.add(process_tab, text="  PROCESARE AUDIO  ")
+        notebook.add(timeline_tab, text="  EDITOR SEGMENTE  ")
         self._build_voice_tab(voice_tab)
         self._build_library_tab(library_tab)
         self._build_sound_tab(sound_tab)
         self._build_process_tab(process_tab)
+        self._build_timeline_tab(timeline_tab)
         footer = ttk.Frame(outer)
         footer.pack(fill="x", pady=(14, 0))
         ttk.Label(footer, textvariable=self.status_value, style="Muted.TLabel").pack(side="left")
@@ -192,6 +195,103 @@ class MainWindow:
         ttk.Button(actions, text="OPREȘTE REDAREA", command=self._stop_audio).pack(side="left")
         ttk.Button(parent, text="PROCESEAZĂ ȘI EXPORTĂ WAV", style="Accent.TButton", command=self._process_audio).pack(anchor="w", pady=14)
         ttk.Label(parent, textvariable=self.audio_status, style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=8)
+
+
+    def _build_timeline_tab(self, parent):
+        self.timeline_paths = []
+        self.timeline_gap = tk.IntVar(value=250)
+        ttk.Label(parent, text="Editor vocal · timeline", font=("Segoe UI Semibold", 16)).pack(anchor="w")
+        ttk.Label(parent, text="Încarcă folderul cu segmente WAV generate. Reordonarea și eliminarea sunt non-distructive: fișierele originale nu sunt șterse sau modificate.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 14))
+        source = ttk.Frame(parent)
+        source.pack(fill="x", pady=(0, 10))
+        ttk.Button(source, text="Încarcă folder segmente…", command=self._timeline_load_folder).pack(side="left")
+        ttk.Button(source, text="Adaugă fișiere WAV…", command=self._timeline_add_files).pack(side="left", padx=8)
+        self.timeline_status = tk.StringVar(value="Niciun segment încărcat.")
+        ttk.Label(parent, textvariable=self.timeline_status, style="Muted.TLabel").pack(anchor="w", pady=(0, 8))
+        body = ttk.Frame(parent)
+        body.pack(fill="both", expand=True)
+        self.timeline_list = tk.Listbox(body, bg="#19212d", fg="#f0f4fa", selectbackground="#315f91", selectforeground="#ffffff", relief="flat", highlightthickness=0, font=("Segoe UI", 10), activestyle="none")
+        self.timeline_list.pack(side="left", fill="both", expand=True)
+        controls = ttk.Frame(body)
+        controls.pack(side="left", fill="y", padx=(12, 0))
+        ttk.Button(controls, text="↑ Mută sus", command=lambda: self._timeline_move(-1)).pack(fill="x", pady=3)
+        ttk.Button(controls, text="↓ Mută jos", command=lambda: self._timeline_move(1)).pack(fill="x", pady=3)
+        ttk.Button(controls, text="Previzualizează", command=self._timeline_preview).pack(fill="x", pady=(12, 3))
+        ttk.Button(controls, text="Elimină din listă", command=self._timeline_remove).pack(fill="x", pady=3)
+        options = ttk.Frame(parent)
+        options.pack(fill="x", pady=12)
+        ttk.Label(options, text="Pauză între segmente (ms)").pack(side="left")
+        ttk.Spinbox(options, from_=0, to=3000, increment=50, textvariable=self.timeline_gap, width=8).pack(side="left", padx=8)
+        ttk.Button(parent, text="EXPORTĂ TIMELINE-UL ÎNTR-UN WAV", style="Accent.TButton", command=self._timeline_export).pack(anchor="w", pady=6)
+
+    def _timeline_refresh(self):
+        self.timeline_list.delete(0, tk.END)
+        for index, path in enumerate(self.timeline_paths, start=1):
+            self.timeline_list.insert(tk.END, f"{index:02d}. {path.name}")
+        self.timeline_status.set(f"{len(self.timeline_paths)} segmente · ordinea din listă va fi folosită la export.")
+
+    def _timeline_load_folder(self):
+        folder = filedialog.askdirectory(title="Alege folderul cu segmente WAV")
+        if folder:
+            self.timeline_paths = sorted(Path(folder).glob("*.wav"), key=lambda item: item.name.lower())
+            self._timeline_refresh()
+
+    def _timeline_add_files(self):
+        files = filedialog.askopenfilenames(title="Adaugă segmente WAV", filetypes=[("Fișiere WAV", "*.wav")])
+        known = {path.resolve() for path in self.timeline_paths}
+        for item in files:
+            path = Path(item)
+            if path.resolve() not in known:
+                self.timeline_paths.append(path)
+                known.add(path.resolve())
+        self._timeline_refresh()
+
+    def _timeline_selected_index(self):
+        selection = self.timeline_list.curselection()
+        return selection[0] if selection else None
+
+    def _timeline_move(self, offset):
+        index = self._timeline_selected_index()
+        if index is None:
+            return
+        target = index + offset
+        if 0 <= target < len(self.timeline_paths):
+            self.timeline_paths[index], self.timeline_paths[target] = self.timeline_paths[target], self.timeline_paths[index]
+            self._timeline_refresh()
+            self.timeline_list.selection_set(target)
+
+    def _timeline_remove(self):
+        index = self._timeline_selected_index()
+        if index is not None:
+            self.timeline_paths.pop(index)
+            self._timeline_refresh()
+            if self.timeline_paths:
+                self.timeline_list.selection_set(min(index, len(self.timeline_paths) - 1))
+
+    def _timeline_preview(self):
+        index = self._timeline_selected_index()
+        if index is None:
+            messagebox.showinfo("Editor segmente", "Selectează un segment pentru previzualizare.")
+            return
+        try:
+            play_wav(self.timeline_paths[index])
+        except Exception as exc:
+            messagebox.showerror("Previzualizare", str(exc))
+
+    def _timeline_export(self):
+        if not self.timeline_paths:
+            messagebox.showwarning("Timeline gol", "Încarcă sau adaugă mai întâi segmente WAV.")
+            return
+        destination = filedialog.asksaveasfilename(title="Exportă timeline", defaultextension=".wav", filetypes=[("WAV PCM", "*.wav")], initialfile="voce_editata.wav")
+        if not destination:
+            return
+        try:
+            from ro_audio_studio.services.audio_timeline import combine_segments
+            result = combine_segments(self.timeline_paths, destination, gap_ms=int(self.timeline_gap.get()))
+            self.timeline_status.set(f"Export finalizat: {result}")
+            messagebox.showinfo("Export reușit", f"Timeline exportat în:\n{result}")
+        except Exception as exc:
+            messagebox.showerror("Export timeline", str(exc))
 
     def _apply_voice_preset(self, _event=None):
         preset = get_preset(self.preset_value.get())
