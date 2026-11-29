@@ -175,7 +175,7 @@ class MainWindow:
         local_card.pack(side="bottom", fill="x", padx=12, pady=14)
         tk.Label(local_card, text="●  MOD LOCAL", bg="#142b2b", fg="#75dfb7",
                  font=("Segoe UI Semibold", 9)).pack(anchor="w")
-        tk.Label(local_card, text="Fișierele tale rămân\\npe acest calculator.",
+        tk.Label(local_card, text="Fișierele tale rămân\npe acest calculator.",
                  bg="#142b2b", fg="#a4b9b2", justify="left",
                  font=("Segoe UI", 8)).pack(anchor="w", pady=(5, 0))
 
