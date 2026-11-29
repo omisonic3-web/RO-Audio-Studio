@@ -128,27 +128,160 @@ class MainWindow:
                                 font=("Segoe UI", 9), padx=11, pady=8)
         version_chip.pack(side="right")
 
-        notebook = ttk.Notebook(outer)
-        notebook.pack(fill="both", expand=True)
-        voice_tab = ttk.Frame(notebook, padding=18)
-        library_tab = ttk.Frame(notebook, padding=18)
-        sound_tab = ttk.Frame(notebook, padding=18)
-        process_tab = ttk.Frame(notebook, padding=18)
-        timeline_tab = ttk.Frame(notebook, padding=18)
-        notebook.add(voice_tab, text="  VOCE ROMÂNEASCĂ  ")
-        notebook.add(library_tab, text="  BIBLIOTECĂ VOCALĂ  ")
-        notebook.add(sound_tab, text="  SUNETE & MUZICĂ  ")
-        notebook.add(process_tab, text="  PROCESARE AUDIO  ")
-        notebook.add(timeline_tab, text="  EDITOR SEGMENTE  ")
+        # Navigare laterală: filele sunt păstrate, dar comenzile sunt grupate într-un meniu clar.
+        try:
+            ttk.Style().layout("Hidden.TNotebook.Tab", [])
+        except tk.TclError:
+            pass
+
+        workspace = ttk.Frame(outer)
+        workspace.pack(fill="both", expand=True)
+        sidebar = tk.Frame(workspace, bg="#10182a", width=226,
+                           highlightthickness=1, highlightbackground="#26344d")
+        sidebar.pack(side="left", fill="y", padx=(0, 16))
+        sidebar.pack_propagate(False)
+
+        tk.Label(sidebar, text="SPAȚIU DE LUCRU", bg="#10182a", fg="#71819c",
+                 font=("Segoe UI Semibold", 8), padx=18, pady=18).pack(anchor="w")
+        self.navigation_buttons = {}
+        self.section_pages = {}
+        notebook = ttk.Notebook(workspace, style="Hidden.TNotebook")
+        notebook.pack(side="left", fill="both", expand=True)
+
+        sections = [
+            ("home", "⌂", "Prezentare generală", "WORKSPACE"),
+            ("voice", "◉", "Studio vocal", None),
+            ("library", "♫", "Bibliotecă vocală", None),
+            ("sound", "✧", "Sunete & muzică", "CREAȚIE"),
+            ("process", "◌", "Procesare audio", None),
+            ("timeline", "▤", "Editor segmente", None),
+        ]
+        for key, glyph, label, group in sections:
+            if group:
+                tk.Label(sidebar, text=group, bg="#10182a", fg="#71819c",
+                         font=("Segoe UI Semibold", 8), padx=18, pady=(18, 8)).pack(anchor="w")
+            button = tk.Button(
+                sidebar, text=f"  {glyph}     {label}", anchor="w",
+                command=lambda selected=key: self._show_section(selected),
+                bg="#10182a", fg="#aab8d0", activebackground="#202e47",
+                activeforeground="#ffffff", relief="flat", bd=0,
+                font=("Segoe UI Semibold", 9), padx=16, pady=12,
+                cursor="hand2", highlightthickness=0
+            )
+            button.pack(fill="x", padx=9, pady=2)
+            self.navigation_buttons[key] = button
+
+        local_card = tk.Frame(sidebar, bg="#142b2b", padx=12, pady=12)
+        local_card.pack(side="bottom", fill="x", padx=12, pady=14)
+        tk.Label(local_card, text="●  MOD LOCAL", bg="#142b2b", fg="#75dfb7",
+                 font=("Segoe UI Semibold", 9)).pack(anchor="w")
+        tk.Label(local_card, text="Fișierele tale rămân
+pe acest calculator.",
+                 bg="#142b2b", fg="#a4b9b2", justify="left",
+                 font=("Segoe UI", 8)).pack(anchor="w", pady=(5, 0))
+
+        voice_tab = ttk.Frame(notebook, padding=22)
+        library_tab = ttk.Frame(notebook, padding=22)
+        sound_tab = ttk.Frame(notebook, padding=22)
+        process_tab = ttk.Frame(notebook, padding=22)
+        timeline_tab = ttk.Frame(notebook, padding=22)
+        home_tab = ttk.Frame(notebook, padding=22)
+        for key, page in [
+            ("home", home_tab), ("voice", voice_tab), ("library", library_tab),
+            ("sound", sound_tab), ("process", process_tab), ("timeline", timeline_tab)
+        ]:
+            notebook.add(page, text=key)
+            self.section_pages[key] = page
+        self.workspace_notebook = notebook
+
+        self._build_home_tab(home_tab)
         self._build_voice_tab(voice_tab)
         self._build_library_tab(library_tab)
         self._build_sound_tab(sound_tab)
         self._build_process_tab(process_tab)
         self._build_timeline_tab(timeline_tab)
+        self._show_section("home")
+
         footer = ttk.Frame(outer)
-        footer.pack(fill="x", pady=(14, 0))
+        footer.pack(fill="x", pady=(12, 0))
         ttk.Label(footer, textvariable=self.status_value, style="Muted.TLabel").pack(side="left")
         ttk.Button(footer, text="Diagnostic sistem", command=self._show_diagnostics).pack(side="right")
+
+    def _show_section(self, key):
+        page = self.section_pages.get(key)
+        if page is None:
+            return
+        self.workspace_notebook.select(page)
+        for name, button in self.navigation_buttons.items():
+            active = name == key
+            button.configure(
+                bg="#25345a" if active else "#10182a",
+                fg="#ffffff" if active else "#aab8d0",
+                activebackground="#25345a" if active else "#202e47",
+            )
+        self.status_value.set({
+            "home": "Bun venit · alege un instrument din meniul lateral.",
+            "voice": "Studio vocal · text-to-speech în limba română.",
+            "library": "Bibliotecă vocală · gestionare locală.",
+            "sound": "Sunete & muzică · spațiu de lucru în pregătire.",
+            "process": "Procesare audio · instrumente WAV locale.",
+            "timeline": "Editor segmente · proiecte audio non-distructive.",
+        }.get(key, "Pregătit."))
+
+    def _build_home_tab(self, parent):
+        ttk.Label(parent, text="Bun venit în studio.", style="Eyebrow.TLabel").pack(anchor="w")
+        ttk.Label(parent, text="Ce dorești să creezi astăzi?", style="Title.TLabel").pack(anchor="w", pady=(5, 4))
+        ttk.Label(
+            parent,
+            text="Un spațiu simplu pentru voci românești și editare audio locală.",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(0, 22))
+
+        hero = tk.Frame(parent, bg="#182642", padx=22, pady=22,
+                        highlightthickness=1, highlightbackground="#30466d")
+        hero.pack(fill="x", pady=(0, 18))
+        tk.Label(hero, text="STUDIO VOCAL  ·  ROMÂNĂ", bg="#182642", fg="#a9b5ff",
+                 font=("Segoe UI Semibold", 9)).pack(anchor="w")
+        tk.Label(hero, text="Transformă textul în voce.", bg="#182642", fg="#ffffff",
+                 font=("Segoe UI Semibold", 21)).pack(anchor="w", pady=(8, 5))
+        tk.Label(hero, text="Scrie textul, alege vocea de referință și exportă rezultatul în WAV.",
+                 bg="#182642", fg="#b3bfd4", font=("Segoe UI", 10)).pack(anchor="w")
+        tk.Button(
+            hero, text="Deschide Studio vocal  →", command=lambda: self._show_section("voice"),
+            bg="#7c8cff", fg="#ffffff", activebackground="#6879f2",
+            activeforeground="#ffffff", relief="flat", bd=0, padx=18, pady=11,
+            font=("Segoe UI Semibold", 10), cursor="hand2"
+        ).pack(anchor="w", pady=(18, 0))
+
+        ttk.Label(parent, text="INSTRUMENTE", style="Eyebrow.TLabel").pack(anchor="w", pady=(4, 10))
+        cards = ttk.Frame(parent)
+        cards.pack(fill="x")
+        items = [
+            ("01", "Studio vocal", "Generează vorbire în limba română.", "voice"),
+            ("02", "Bibliotecă vocală", "Organizează referințele WAV.", "library"),
+            ("03", "Procesare audio", "Normalizează, curăță și exportă.", "process"),
+            ("04", "Editor segmente", "Reordonează și mixează segmente.", "timeline"),
+        ]
+        for index, (number, title, description, key) in enumerate(items):
+            card = tk.Frame(cards, bg="#121a2b", padx=16, pady=16,
+                            highlightthickness=1, highlightbackground="#26344d")
+            card.grid(row=index // 2, column=index % 2, sticky="nsew",
+                      padx=(0 if index % 2 == 0 else 8, 8 if index % 2 == 0 else 0),
+                      pady=6)
+            tk.Label(card, text=number, bg="#121a2b", fg="#7c8cff",
+                     font=("Segoe UI Semibold", 9)).pack(anchor="w")
+            tk.Label(card, text=title, bg="#121a2b", fg="#f4f7ff",
+                     font=("Segoe UI Semibold", 12)).pack(anchor="w", pady=(8, 4))
+            tk.Label(card, text=description, bg="#121a2b", fg="#91a0b8",
+                     font=("Segoe UI", 9), wraplength=280, justify="left").pack(anchor="w")
+            tk.Button(
+                card, text="Deschide  →", command=lambda selected=key: self._show_section(selected),
+                bg="#202e47", fg="#dce5f5", activebackground="#2b3d5d",
+                activeforeground="#ffffff", relief="flat", bd=0, padx=10, pady=7,
+                font=("Segoe UI Semibold", 9), cursor="hand2"
+            ).pack(anchor="w", pady=(12, 0))
+        cards.grid_columnconfigure(0, weight=1)
+        cards.grid_columnconfigure(1, weight=1)
 
     def _build_voice_tab(self, parent):
         ttk.Label(parent, text="Creează vocea ta", font=("Segoe UI Semibold", 18)).pack(anchor="w")
