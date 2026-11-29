@@ -216,7 +216,7 @@ class MainWindow:
         body.pack(fill="both", expand=True)
         self.timeline_list = tk.Listbox(body, bg="#19212d", fg="#f0f4fa", selectbackground="#315f91", selectforeground="#ffffff", relief="flat", highlightthickness=0, font=("Segoe UI", 10), activestyle="none")
         self.timeline_list.pack(side="left", fill="both", expand=True)
-        self.timeline_list.bind("<<ListboxSelect>>", lambda _event: self._timeline_draw_waveform())
+        self.timeline_list.bind("<<ListboxSelect>>", lambda _event: self._timeline_selection_changed())
         controls = ttk.Frame(body)
         controls.pack(side="left", fill="y", padx=(12, 0))
         ttk.Button(controls, text="↑ Mută sus", command=lambda: self._timeline_move(-1)).pack(fill="x", pady=3)
@@ -395,6 +395,13 @@ class MainWindow:
             self._timeline_refresh()
             if self.timeline_paths:
                 self.timeline_list.selection_set(min(index, len(self.timeline_paths) - 1))
+
+    def _timeline_selection_changed(self):
+        self._timeline_draw_waveform()
+        index = self._timeline_selected_index()
+        if index is not None and index < len(self.timeline_volumes):
+            self.timeline_volume_value.set(self.timeline_volumes[index] * 100)
+            self.timeline_volume_label.set(f"{round(self.timeline_volumes[index] * 100)}%")
 
     def _timeline_set_volume(self, value):
         index = self._timeline_selected_index()
