@@ -1,0 +1,4 @@
+# Optional dependencies for the Coqui XTTS-v2 engine.
+# Install only in a dedicated virtual environment.
+# Compatibility depends on your Python, PyTorch and operating system versions.
+TTS==0.22.0
