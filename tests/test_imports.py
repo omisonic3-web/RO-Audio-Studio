@@ -344,6 +344,56 @@ class FoundationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "200%"):
                 combine_segments([first], root / "bad_gain.wav", volumes=[2.5])
 
+    def test_timeline_fades_are_applied_independently_and_preserve_sources(self):
+        import struct
+        from ro_audio_studio.services.audio_timeline import combine_segments
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "fade.wav"
+            values = [10000] * 8
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(1000)
+                wav.writeframes(struct.pack("<" + "h" * len(values), *values))
+            original = source.read_bytes()
+            output = combine_segments([source], root / "faded.wav", gap_ms=0, fade_ins_ms=[4], fade_outs_ms=[4])
+            with wave.open(str(output), "rb") as wav:
+                actual = struct.unpack("<" + "h" * wav.getnframes(), wav.readframes(wav.getnframes()))
+            self.assertEqual(actual, (0, 2500, 5000, 7500, 7500, 5000, 2500, 0))
+            self.assertEqual(source.read_bytes(), original)
+
+    def test_timeline_rejects_invalid_fade_settings(self):
+        from ro_audio_studio.services.audio_timeline import combine_segments
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(8000)
+                wav.writeframes(b"\\x01\\x00" * 20)
+            with self.assertRaisesRegex(ValueError, "fade-in"):
+                combine_segments([source], root / "bad.wav", fade_ins_ms=[6000])
+            with self.assertRaisesRegex(ValueError, "fade-out"):
+                combine_segments([source], root / "bad.wav", fade_outs_ms=[-1])
+
+    def test_timeline_project_round_trip_preserves_segment_fades(self):
+        from ro_audio_studio.services.timeline_project import save_timeline_project, load_timeline_project
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "segment.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x00\\x00" * 100)
+            project_file = root / "fades.roaudio"
+            save_timeline_project([source], project_file, fade_ins_ms=[125], fade_outs_ms=[350])
+            loaded = load_timeline_project(project_file)
+            self.assertEqual(loaded["fade_ins_ms"], [125])
+            self.assertEqual(loaded["fade_outs_ms"], [350])
+
     def test_timeline_project_round_trip_preserves_segment_volumes(self):
         from ro_audio_studio.services.timeline_project import save_timeline_project, load_timeline_project
         with tempfile.TemporaryDirectory() as folder:
