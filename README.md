@@ -83,3 +83,7 @@ Voice reference recordings can contain biometric-like identifying information. K
 ## Licence
 
 A project licence will be selected before public distribution. Check each integrated model and dependency licence independently.
+
+## Romanian pronunciation dictionary
+
+The TTS service performs lightweight whitespace cleanup and expands a few common Romanian abbreviations. You can add local pronunciation overrides in `data/pronunciation.json` as JSON key/value pairs. The left side is matched as a whole word or phrase (case-insensitive); the right side is the text spoken by the TTS engine. This is a simple text substitution layer, not a phoneme editor. Invalid or missing files are ignored safely.
