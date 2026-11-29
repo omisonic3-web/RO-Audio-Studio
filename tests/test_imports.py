@@ -1,5 +1,7 @@
 import sys
+import tempfile
 import unittest
+import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,10 +12,41 @@ class FoundationTests(unittest.TestCase):
     def test_core_modules_import_without_ai_dependencies(self):
         from ro_audio_studio.engines.tts import CoquiXTTS, TTSRequest
         from ro_audio_studio.services.generation import VoiceGenerationService
-
         self.assertEqual(CoquiXTTS.name, "Coqui XTTS-v2")
         self.assertTrue(callable(VoiceGenerationService))
         self.assertTrue(TTSRequest)
+
+    def test_wav_processing_trims_normalizes_and_preserves_original(self):
+        import struct
+        from ro_audio_studio.services.audio_processing import process_wav
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.wav"
+            target = Path(folder) / "processed.wav"
+            samples = ([0] * 800) + ([1000] * 1600) + ([0] * 800)
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(8000)
+                wav.writeframes(struct.pack("<" + "h" * len(samples), *samples))
+            original_size = source.stat().st_size
+            process_wav(source, target, fade_ms=0)
+            with wave.open(str(target), "rb") as wav:
+                self.assertEqual(wav.getnframes(), 1600)
+                processed = struct.unpack("<" + "h" * 1600, wav.readframes(1600))
+            self.assertGreater(max(processed), 30000)
+            self.assertEqual(source.stat().st_size, original_size)
+
+    def test_wav_processing_rejects_overwriting_source(self):
+        from ro_audio_studio.services.audio_processing import process_wav
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(8000)
+                wav.writeframes(b"\x00\x00" * 100)
+            with self.assertRaises(ValueError):
+                process_wav(source, source)
 
 
 if __name__ == "__main__":
