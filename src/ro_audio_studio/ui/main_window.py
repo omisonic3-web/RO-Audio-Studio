@@ -512,7 +512,7 @@ class MainWindow:
         self.timeline_master_label = tk.StringVar(value="100%")
         ttk.Label(mixer, textvariable=self.timeline_master_label, style="Muted.TLabel").pack(side="left", padx=8)
         ttk.Scale(mixer, from_=0, to=200, variable=self.timeline_master_volume, command=self._timeline_set_master).pack(side="left", fill="x", expand=True, padx=10)
-        ttk.Button(mixer, text="Resetează", command=lambda: self.timeline_master_volume.set(100.0)).pack(side="right")
+        ttk.Button(mixer, text="Resetează", command=self._timeline_reset_master).pack(side="right")
         ttk.Label(parent, text="Crossfade-ul înlocuiește pauza dintre segmente atunci când este activ.").pack(anchor="w")
         preview_row = ttk.Frame(parent)
         preview_row.pack(fill="x", pady=(6, 4))
@@ -744,6 +744,10 @@ class MainWindow:
     def _timeline_set_master(self, value):
         gain = max(0.0, min(2.0, float(value) / 100.0))
         self.timeline_master_label.set(f"{round(gain * 100)}%")
+
+    def _timeline_reset_master(self):
+        self.timeline_master_volume.set(100.0)
+        self.timeline_master_label.set("100%")
 
     def _timeline_reset_volume(self):
         index = self._timeline_selected_index()
