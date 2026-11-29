@@ -16,7 +16,7 @@
 - **WAV processing:** peak normalization, leading/trailing silence trimming, fade-in/fade-out and Windows preview controls.
 - Processing accepts uncompressed PCM WAV, 16-bit, mono or stereo. Other formats/bit depths are rejected clearly.
 - Processing writes to a separate destination; it never overwrites the source.
-- **Timeline editor:** view a compact waveform preview for the selected WAV segment, set each segment's volume independently (0–200%) and linear fade-in/fade-out (0–5000 ms), and save/reopen order, volume, fades, and pause settings in a `.roaudio` project file. Volume and fade changes are applied only to the exported WAV; source files remain unchanged. Projects reference the original WAV files rather than copying or modifying them; missing source files are reported when reopening.\n- No AI model is downloaded automatically and no audio is uploaded.
+- **Timeline editor:** view a compact waveform preview for the selected WAV segment, set each segment's volume independently (0–200%) and linear fade-in/fade-out (0–5000 ms), and save/reopen order, volume, fades, and pause settings in a `.roaudio` project file. Volume and fade changes are applied only to the exported WAV; source files remain unchanged. The editor can render a temporary preview of the selected segment with its current volume and fades, play the untouched original for comparison, and stop playback. Projects reference the original WAV files rather than copying or modifying them; missing source files are reported when reopening.\n- No AI model is downloaded automatically and no audio is uploaded.
 
 ## Requirements
 
