@@ -110,5 +110,7 @@ def load_timeline_project(source: str | Path) -> dict:
         "paths": resolved,
         "gap_ms": gap_ms,
         "volumes": [float(value) for value in volumes],
+        "fade_ins_ms": fade_ins,
+        "fade_outs_ms": fade_outs,
         "missing_files": [path for path in resolved if not path.is_file()],
     }
