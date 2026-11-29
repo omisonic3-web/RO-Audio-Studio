@@ -10,6 +10,14 @@ sys.path.insert(0, str(ROOT / "src"))
 
 
 class FoundationTests(unittest.TestCase):
+    def test_romanian_voice_presets_are_available_and_valid(self):
+        from ro_audio_studio.services.voice_presets import get_preset, list_presets
+        self.assertEqual(len(list_presets()), 6)
+        self.assertIn("Audiobook", list_presets())
+        self.assertAlmostEqual(get_preset("Audiobook").speed, 0.92)
+        with self.assertRaises(ValueError):
+            get_preset("Preset inexistent")
+
     def test_core_modules_import_without_ai_dependencies(self):
         from ro_audio_studio.engines.tts import CoquiXTTS, TTSRequest
         from ro_audio_studio.services.generation import VoiceGenerationService
