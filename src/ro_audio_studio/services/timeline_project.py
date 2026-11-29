@@ -13,6 +13,7 @@ def save_timeline_project(
     destination: str | Path,
     gap_ms: int = 250,
     project_name: str | None = None,
+    volumes: list[float] | None = None,
 ) -> Path:
     """Save timeline order and settings; audio files are referenced, never copied."""
     if isinstance(gap_ms, bool) or not isinstance(gap_ms, int) or not 0 <= gap_ms <= MAX_GAP_MS:
@@ -24,12 +25,20 @@ def save_timeline_project(
     if any(not path.is_file() for path in source_paths):
         missing = next(path for path in source_paths if not path.is_file())
         raise FileNotFoundError(f"Nu există fișierul audio: {missing}")
+    if volumes is None:
+        volumes = [1.0] * len(source_paths)
+    if len(volumes) != len(source_paths) or any(
+        isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= float(value) <= 2.0
+        for value in volumes
+    ):
+        raise ValueError("Trebuie să existe un volum valid între 0% și 200% pentru fiecare segment.")
     payload = {
         "format": "ro-audio-studio-timeline",
         "format_version": PROJECT_FORMAT_VERSION,
         "project_name": (project_name or target.stem).strip() or target.stem,
         "gap_ms": gap_ms,
-        "segments": [str(path) for path in source_paths],\n        "volumes": [float(value) for value in volumes],
+        "segments": [str(path) for path in source_paths],
+        "volumes": [float(value) for value in volumes],
     }
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".tmp")
@@ -62,10 +71,17 @@ def load_timeline_project(source: str | Path) -> dict:
     if isinstance(gap_ms, bool) or not isinstance(gap_ms, int) or not 0 <= gap_ms <= MAX_GAP_MS:
         raise ValueError("Valoarea pauzei din proiect este invalidă.")
     resolved = [Path(item).expanduser() for item in paths]
+    volumes = payload.get("volumes", [1.0] * len(resolved))
+    if not isinstance(volumes, list) or len(volumes) != len(resolved) or any(
+        isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= float(value) <= 2.0
+        for value in volumes
+    ):
+        raise ValueError("Lista volumelor din proiect este invalidă.")
     return {
         "project_path": project_path.resolve(),
         "project_name": str(payload.get("project_name") or project_path.stem),
         "paths": resolved,
         "gap_ms": gap_ms,
+        "volumes": [float(value) for value in volumes],
         "missing_files": [path for path in resolved if not path.is_file()],
     }
