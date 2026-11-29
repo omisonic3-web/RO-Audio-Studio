@@ -301,5 +301,26 @@ class FoundationTests(unittest.TestCase):
                 load_timeline_project(invalid)
 
 
+    def test_timeline_waveform_peaks_are_normalized_and_downsampled(self):
+        import struct
+        from ro_audio_studio.services.audio_timeline import waveform_peaks
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "waveform.wav"
+            values = [0, 16384, -8192, 0, 32767, 0, -32768, 0]
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(struct.pack("<" + "h" * len(values), *values))
+            peaks = waveform_peaks(source, points=4)
+            self.assertEqual(len(peaks), 4)
+            self.assertAlmostEqual(peaks[0], 0.5, places=3)
+            self.assertAlmostEqual(peaks[1], 0.25, places=3)
+            self.assertAlmostEqual(peaks[2], 32767 / 32768, places=5)
+            self.assertAlmostEqual(peaks[3], 1.0, places=5)
+            with self.assertRaises(ValueError):
+                waveform_peaks(source, points=0)
+
+
 if __name__ == "__main__":
     unittest.main()
