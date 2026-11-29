@@ -9,6 +9,7 @@ from ro_audio_studio.services.audio_processing import play_wav, process_wav, sto
 from ro_audio_studio.services.diagnostics import format_diagnostics, run_diagnostics
 from ro_audio_studio.services.generation import VoiceGenerationService
 from ro_audio_studio.services import voice_library
+from ro_audio_studio.services.voice_presets import get_preset, list_presets
 
 
 class MainWindow:
@@ -22,6 +23,8 @@ class MainWindow:
         self.reference_value = tk.StringVar()
         self.output_value = tk.StringVar(value=str(OUTPUT_DIR / "voce_romana.wav"))
         self.speed_value = tk.DoubleVar(value=1.0)
+        self.preset_value = tk.StringVar(value="Narator")
+        self.preset_description = tk.StringVar(value=get_preset("Narator").description)
         self.status_value = tk.StringVar(value="Pregătit · generare vocală pe CPU")
         self.audio_input = tk.StringVar()
         self.audio_output = tk.StringVar(value=str(OUTPUT_DIR / "audio_procesat.wav"))
@@ -89,9 +92,16 @@ class MainWindow:
         ttk.Entry(row, textvariable=self.reference_value).pack(side="left", fill="x", expand=True, padx=10)
         ttk.Button(row, text="Alege fișier", command=self._choose_reference).pack(side="left")
         ttk.Button(row, text="Din bibliotecă", command=self._use_selected_voice).pack(side="left", padx=(6, 0))
+        preset_row = ttk.Frame(parent)
+        preset_row.pack(fill="x", pady=(2, 4))
+        ttk.Label(preset_row, text="Preset vocal").pack(side="left")
+        preset_box = ttk.Combobox(preset_row, textvariable=self.preset_value, values=list_presets(), state="readonly", width=22)
+        preset_box.pack(side="left", padx=10)
+        preset_box.bind("<<ComboboxSelected>>", self._apply_voice_preset)
+        ttk.Label(parent, textvariable=self.preset_description, style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(0, 5))
         controls = ttk.Frame(parent)
-        controls.pack(fill="x", pady=12)
-        ttk.Label(controls, text="Viteză").pack(side="left")
+        controls.pack(fill="x", pady=8)
+        ttk.Label(controls, text="Viteză (ajustabilă)").pack(side="left")
         ttk.Scale(controls, from_=0.5, to=2.0, variable=self.speed_value, orient="horizontal", length=180).pack(side="left", padx=10)
         ttk.Label(controls, text="Mod CPU · stabil").pack(side="left", padx=(18, 6))
         out_row = ttk.Frame(parent)
@@ -169,6 +179,11 @@ class MainWindow:
         ttk.Button(actions, text="OPREȘTE REDAREA", command=self._stop_audio).pack(side="left")
         ttk.Button(parent, text="PROCESEAZĂ ȘI EXPORTĂ WAV", style="Accent.TButton", command=self._process_audio).pack(anchor="w", pady=14)
         ttk.Label(parent, textvariable=self.audio_status, style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=8)
+
+    def _apply_voice_preset(self, _event=None):
+        preset = get_preset(self.preset_value.get())
+        self.speed_value.set(preset.speed)
+        self.preset_description.set(preset.description + " Poți regla manual viteza după selectare.")
 
     def _refresh_engine_status(self):
         status = CoquiXTTS(use_gpu=False).status()
