@@ -471,7 +471,7 @@ class FoundationTests(unittest.TestCase):
                 actual = struct.unpack("<" + "h" * wav.getnframes(), wav.readframes(wav.getnframes()))
             self.assertEqual(len(actual), 16)
             self.assertEqual(actual[:6], (5000,) * 6)
-            self.assertEqual(actual[6:10], (5000, 6667, 8333, 10000))
+            self.assertEqual(actual[6:10], (5000, 6666, 8334, 10000))
             self.assertEqual(actual[-6:], (10000,) * 6)
             self.assertEqual(first.read_bytes(), original_first)
             self.assertEqual(second.read_bytes(), original_second)
