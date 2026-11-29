@@ -2,7 +2,7 @@
 
 **Romanian AI Voice & Professional Audio Studio** — a local-first desktop workspace for Romanian speech generation, voice processing, sound effects, ambience and music.
 
-> Status: early foundation (v0.1.0). The interface and modular engine contracts are being built before heavyweight AI models are added.
+> Status: early foundation (v0.2.0). The interface, modular engine contracts and local environment diagnostics are being built before heavyweight AI models are added.
 
 ## Goals
 
@@ -18,6 +18,7 @@
 - Desktop GUI built with Python's standard-library Tkinter.
 - Voice workspace with Romanian text input, voice reference selection and generation settings.
 - Pluggable TTS engine interface and optional Coqui XTTS-v2 adapter.
+- Manual system diagnostics for Python, Tkinter, PyTorch, Coqui, CUDA, disk space and output-folder permissions.
 - No AI model is downloaded automatically and no third-party package is required to open the interface.
 - Sound workspace is reserved for the next implementation stage.
 
@@ -34,6 +35,10 @@ git clone https://github.com/omisonic3-web/RO-Audio-Studio.git
 cd RO-Audio-Studio
 python app.py
 ```
+
+## System diagnostics
+
+Open the application and select **Diagnostic sistem** in the bottom-right corner. The check is manual and read-only except for a temporary write test in the configured export folder. It does not install dependencies, download models or upload any data.
 
 ## Optional Romanian TTS engine
 
@@ -54,15 +59,11 @@ Then choose **Coqui XTTS-v2** in the application. The first generation downloads
 app.py
 src/ro_audio_studio/
   config.py
-  engines/
-    tts/
-      base.py
-      coqui_xtts.py
+  engines/tts/
   services/
+    diagnostics.py
     generation.py
-  ui/
-    main_window.py
-requirements-tts.txt
+  ui/main_window.py
 tests/
 ```
 
@@ -72,7 +73,7 @@ Voice reference recordings can contain biometric-like identifying information. K
 
 ## Roadmap
 
-1. Foundation and desktop UI.
+1. Foundation, desktop UI and environment diagnostics.
 2. Reliable Romanian TTS engine integration and model diagnostics.
 3. Voice library, pronunciation dictionary and audio post-processing.
 4. Procedural sound effects and ambience.
