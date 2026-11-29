@@ -2,7 +2,7 @@
 
 **Romanian AI Voice & Professional Audio Studio** — a local-first desktop workspace for Romanian speech generation and audio production.
 
-> Status: early foundation. Romanian TTS workspace, six voice presets, XTTS input validation and sentence splitting, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
+> Status: early foundation. Romanian TTS workspace, six voice presets, XTTS input validation and sentence splitting, a local model manager, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
 
 ## Current features
 
@@ -50,7 +50,7 @@ python -m pip install --upgrade pip
 pip install -r requirements-tts.txt
 ```
 
-The first generation may download XTTS-v2 model files. The app checks the reference recording before starting that download/load step: use uncompressed PCM WAV, 16-bit, mono/stereo, at least 16 kHz and 0.5 seconds. Sentence splitting is enabled to help process longer passages in smaller parts. Use reference recordings only with the speaker's informed permission. Keep recordings local.
+Use the **Descarcă modelul…** control in the voice tab to explicitly download model assets before generation. This step does not initialize inference or load model weights into RAM. The first generation loads XTTS-v2 for inference. The app checks the reference recording before starting that download/load step: use uncompressed PCM WAV, 16-bit, mono/stereo, at least 16 kHz and 0.5 seconds. Sentence splitting is enabled to help process longer passages in smaller parts. Use reference recordings only with the speaker's informed permission. Keep recordings local.
 
 ## Privacy and consent
 
