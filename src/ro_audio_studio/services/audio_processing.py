@@ -33,6 +33,8 @@ def process_wav(
     fade_ms: int = 20,
     threshold_db: float = -45.0,
     target_peak_db: float = -1.0,
+    target_lufs: float | None = None,
+    lufs_peak_ceiling_dbfs: float = -1.0,
 ) -> Path:
     """Process 16-bit mono/stereo PCM WAV and write a separate output file."""
     source_path = Path(source)
@@ -67,6 +69,31 @@ def process_wav(
             target = 32767 * (10 ** (target_peak_db / 20))
             gain = target / peak
             samples = [max(-32768, min(32767, int(round(value * gain)))) for value in samples]
+
+    if target_lufs is not None:
+        if not -36.0 <= float(target_lufs) <= -5.0:
+            raise ValueError("Ținta LUFS trebuie să fie între -36 și -5 LUFS.")
+        if not -6.0 <= float(lufs_peak_ceiling_dbfs) <= 0.0:
+            raise ValueError("Plafonul de vârf trebuie să fie între -6 și 0 dBFS.")
+        try:
+            import numpy as np
+            import pyloudnorm as pyln
+        except ImportError as exc:
+            raise RuntimeError(
+                "Normalizarea LUFS necesită modulul opțional pyloudnorm. "
+                "Instalează-l cu: pip install -r requirements-audio.txt"
+            ) from exc
+        audio = np.asarray(samples, dtype=np.float64).reshape(-1, channels) / 32768.0
+        meter = pyln.Meter(rate)
+        measured_lufs = meter.integrated_loudness(audio)
+        if not math.isfinite(float(measured_lufs)):
+            raise ValueError("Nu se poate măsura loudness-ul: semnalul este prea scurt sau prea liniștit.")
+        desired_gain = 10.0 ** ((float(target_lufs) - float(measured_lufs)) / 20.0)
+        peak = max(abs(value) for value in samples) / 32768.0
+        if peak > 0:
+            ceiling = 10.0 ** (float(lufs_peak_ceiling_dbfs) / 20.0)
+            desired_gain = min(desired_gain, ceiling / peak)
+        samples = [max(-32768, min(32767, int(round(value * desired_gain)))) for value in samples]
 
     fade_frames = min(int(rate * fade_ms / 1000), frame_count // 2)
     if fade_frames:
