@@ -24,6 +24,7 @@ class MainWindow:
         self.reference_value = tk.StringVar()
         self.output_value = tk.StringVar(value=str(OUTPUT_DIR / "voce_romana.wav"))
         self.speed_value = tk.DoubleVar(value=1.0)
+        self.keep_segments_value = tk.BooleanVar(value=True)
         self.preset_value = tk.StringVar(value="Narator")
         self.preset_description = tk.StringVar(value=get_preset("Narator").description)
         self.status_value = tk.StringVar(value="Pregătit · generare vocală pe CPU")
@@ -117,6 +118,7 @@ class MainWindow:
         self.generate_button = ttk.Button(actions, text="GENEREAZĂ VOCEA", style="Accent.TButton", command=self._generate)
         self.generate_button.pack(side="left")
         ttk.Button(actions, text="Deschide folderul export", command=self._open_output_folder).pack(side="left", padx=10)
+        ttk.Checkbutton(parent, text="Păstrează și segmentele WAV individuale (recomandat)", variable=self.keep_segments_value).pack(anchor="w", pady=(4, 0))
         self.voice_status = ttk.Label(parent, text="Motor: verificare…", style="Muted.TLabel", wraplength=850)
         self.voice_status.pack(anchor="w", pady=(14, 0))
         model_panel = ttk.LabelFrame(parent, text="Model XTTS-v2 · administrare locală", padding=10)
@@ -391,7 +393,7 @@ class MainWindow:
         def worker():
             try:
                 service = VoiceGenerationService(use_gpu=False)
-                result = service.generate(text, reference, output, float(self.speed_value.get()))
+                result = service.generate(text, reference, output, float(self.speed_value.get()), keep_segments=self.keep_segments_value.get())
                 self.root.after(0, lambda: self._generation_done(result))
             except Exception as exc:
                 error = str(exc)
