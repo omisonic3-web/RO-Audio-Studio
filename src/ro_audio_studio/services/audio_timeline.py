@@ -17,6 +17,8 @@ def combine_segments(
     fade_outs_ms: list[int] | None = None,
     master_volume: float = 1.0,
     crossfade_ms: int = 0,
+    output_sample_rate: int | None = None,
+    output_channels: int | None = None,
 ) -> Path:
     """Render a timeline with per-clip effects and project mixing, preserving sources.
 
@@ -127,13 +129,50 @@ def combine_segments(
     if master != 1.0:
         for index, sample in enumerate(combined):
             combined[index] = max(-32768, min(32767, int(round(sample * master))))
+    if output_channels is not None and output_channels not in (1, 2):
+        raise ValueError("Exportul acceptă mono (1) sau stereo (2) canale.")
+    if output_sample_rate is not None and (
+        isinstance(output_sample_rate, bool) or not isinstance(output_sample_rate, int)
+        or output_sample_rate not in (22050, 44100, 48000)
+    ):
+        raise ValueError("Frecvența de export trebuie să fie 22050, 44100 sau 48000 Hz.")
+
+    target_channels = output_channels or channels
+    if target_channels != channels:
+        converted = array.array("h")
+        for frame in range(len(combined) // channels):
+            if channels == 1:
+                sample = combined[frame]
+                converted.extend((sample, sample))
+            else:
+                left, right = combined[frame * 2:frame * 2 + 2]
+                converted.append(int(round((left + right) / 2)))
+        combined = converted
+        channels = target_channels
+
+    target_rate = output_sample_rate or rate
+    if target_rate != rate and combined:
+        source_frames = len(combined) // channels
+        target_frames = max(1, int(round(source_frames * target_rate / rate)))
+        resampled = array.array("h")
+        for frame in range(target_frames):
+            source_position = frame * rate / target_rate
+            left_frame = min(int(source_position), source_frames - 1)
+            right_frame = min(left_frame + 1, source_frames - 1)
+            fraction = source_position - left_frame
+            for channel in range(channels):
+                left = combined[left_frame * channels + channel]
+                right = combined[right_frame * channels + channel]
+                sample = int(round(left + (right - left) * fraction))
+                resampled.append(max(-32768, min(32767, sample)))
+        combined = resampled
     if sys.byteorder != "little":
         combined.byteswap()
     target.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(target), "wb") as output:
         output.setnchannels(channels)
         output.setsampwidth(2)
-        output.setframerate(rate)
+        output.setframerate(target_rate)
         output.writeframes(combined.tobytes())
     return target
 
@@ -149,12 +188,14 @@ def render_segment_preview(source, destination, volume=1.0, fade_in_ms=0, fade_o
 def render_timeline_preview(
     paths, destination, gap_ms=250, volumes=None, fade_ins_ms=None,
     fade_outs_ms=None, master_volume=1.0, crossfade_ms=0,
+    output_sample_rate=None, output_channels=None,
 ):
     """Render the complete project mix to a temporary WAV for auditioning."""
     return combine_segments(
         paths, destination, gap_ms=gap_ms, volumes=volumes,
         fade_ins_ms=fade_ins_ms, fade_outs_ms=fade_outs_ms,
         master_volume=master_volume, crossfade_ms=crossfade_ms,
+        output_sample_rate=output_sample_rate, output_channels=output_channels,
     )
 
 
