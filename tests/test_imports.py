@@ -534,5 +534,62 @@ class FoundationTests(unittest.TestCase):
             self.assertEqual(loaded["crossfade_ms"], 0)
 
 
+    def test_export_resamples_and_converts_channels_without_touching_source(self):
+        import struct
+        from ro_audio_studio.services.audio_timeline import combine_segments
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "mono.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(22050)
+                wav.writeframes(struct.pack("<hhhh", 0, 1000, 2000, 3000))
+            original = source.read_bytes()
+            output = combine_segments(
+                [source], root / "stereo48.wav", gap_ms=0,
+                output_sample_rate=48000, output_channels=2,
+            )
+            with wave.open(str(output), "rb") as wav:
+                self.assertEqual(wav.getframerate(), 48000)
+                self.assertEqual(wav.getnchannels(), 2)
+                self.assertEqual(wav.getsampwidth(), 2)
+                self.assertEqual(wav.getnframes(), 9)
+                samples = struct.unpack("<" + "h" * wav.getnframes() * 2, wav.readframes(wav.getnframes()))
+            self.assertEqual(samples[0::2], samples[1::2])
+            self.assertEqual(source.read_bytes(), original)
+
+    def test_export_stereo_to_mono_averages_channels(self):
+        import struct
+        from ro_audio_studio.services.audio_timeline import combine_segments
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "stereo.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(2)
+                wav.setsampwidth(2)
+                wav.setframerate(44100)
+                wav.writeframes(struct.pack("<hhhh", 1000, 3000, -1000, 1000))
+            output = combine_segments([source], root / "mono.wav", gap_ms=0, output_channels=1)
+            with wave.open(str(output), "rb") as wav:
+                self.assertEqual(wav.getnchannels(), 1)
+                self.assertEqual(struct.unpack("<hh", wav.readframes(2)), (2000, 0))
+
+    def test_export_rejects_unsupported_sample_rate_and_channels(self):
+        from ro_audio_studio.services.audio_timeline import combine_segments
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x00\\x00" * 10)
+            with self.assertRaisesRegex(ValueError, "Frecvența"):
+                combine_segments([source], root / "bad_rate.wav", output_sample_rate=32000)
+            with self.assertRaisesRegex(ValueError, "canale"):
+                combine_segments([source], root / "bad_channels.wav", output_channels=3)
+
+
 if __name__ == "__main__":
     unittest.main()
