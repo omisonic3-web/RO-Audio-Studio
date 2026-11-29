@@ -47,3 +47,42 @@ def combine_segments(paths: list[str | Path], destination: str | Path, gap_ms: i
                 output.writeframes(silence)
             output.writeframes(frames)
     return target
+
+def waveform_peaks(source: str | Path, points: int = 500) -> list[float]:
+    """Return normalized peak amplitudes for a compact PCM16 waveform preview."""
+    import math
+    import struct
+
+    if isinstance(points, bool) or not isinstance(points, int) or points < 1:
+        raise ValueError("Numărul de puncte trebuie să fie un întreg pozitiv.")
+    path = Path(source).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(f"Fișierul nu există: {path}")
+    try:
+        with wave.open(str(path), "rb") as wav:
+            channels = wav.getnchannels()
+            width = wav.getsampwidth()
+            if channels not in (1, 2) or width != 2 or wav.getcomptype() != "NONE":
+                raise ValueError("Forma de undă necesită WAV PCM pe 16 biți, mono sau stereo.")
+            total_frames = wav.getnframes()
+            if total_frames == 0:
+                return []
+            bins = min(points, total_frames)
+            frames_per_bin = math.ceil(total_frames / bins)
+            peaks = []
+            for _ in range(bins):
+                raw = wav.readframes(frames_per_bin)
+                sample_count = len(raw) // 2
+                if not sample_count:
+                    break
+                samples = struct.unpack("<" + "h" * sample_count, raw)
+                peak = 0
+                for index in range(0, len(samples), channels):
+                    frame_peak = max(abs(value) for value in samples[index:index + channels])
+                    if frame_peak > peak:
+                        peak = frame_peak
+                peaks.append(peak / 32768.0)
+            return peaks
+    except (wave.Error, EOFError) as exc:
+        raise ValueError(f"Fișier WAV invalid: {path.name}") from exc
+
