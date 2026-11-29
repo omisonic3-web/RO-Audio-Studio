@@ -63,7 +63,7 @@ def process_wav(
         samples = samples[first * channels:last * channels]
         frame_count = last - first
 
-    if normalize:
+    if normalize and target_lufs is None:
         peak = max(abs(value) for value in samples)
         if peak:
             target = 32767 * (10 ** (target_peak_db / 20))
