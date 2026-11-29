@@ -14,6 +14,8 @@ def save_timeline_project(
     gap_ms: int = 250,
     project_name: str | None = None,
     volumes: list[float] | None = None,
+    fade_ins_ms: list[int] | None = None,
+    fade_outs_ms: list[int] | None = None,
 ) -> Path:
     """Save timeline order and settings; audio files are referenced, never copied."""
     if isinstance(gap_ms, bool) or not isinstance(gap_ms, int) or not 0 <= gap_ms <= MAX_GAP_MS:
@@ -32,6 +34,18 @@ def save_timeline_project(
         for value in volumes
     ):
         raise ValueError("Trebuie să existe un volum valid între 0% și 200% pentru fiecare segment.")
+    def validate_fades(values, label):
+        if values is None:
+            return [0] * len(source_paths)
+        if not isinstance(values, list) or len(values) != len(source_paths) or any(
+            isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 5000
+            for value in values
+        ):
+            raise ValueError(f"Trebuie să existe o valoare {label} între 0 și 5000 ms pentru fiecare segment.")
+        return list(values)
+
+    fade_ins = validate_fades(fade_ins_ms, "fade-in")
+    fade_outs = validate_fades(fade_outs_ms, "fade-out")
     payload = {
         "format": "ro-audio-studio-timeline",
         "format_version": PROJECT_FORMAT_VERSION,
@@ -39,6 +53,8 @@ def save_timeline_project(
         "gap_ms": gap_ms,
         "segments": [str(path) for path in source_paths],
         "volumes": [float(value) for value in volumes],
+        "fade_ins_ms": fade_ins,
+        "fade_outs_ms": fade_outs,
     }
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".tmp")
@@ -77,6 +93,17 @@ def load_timeline_project(source: str | Path) -> dict:
         for value in volumes
     ):
         raise ValueError("Lista volumelor din proiect este invalidă.")
+    def load_fades(key, label):
+        values = payload.get(key, [0] * len(resolved))
+        if not isinstance(values, list) or len(values) != len(resolved) or any(
+            isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 5000
+            for value in values
+        ):
+            raise ValueError(f"Lista valorilor {label} din proiect este invalidă.")
+        return list(values)
+
+    fade_ins = load_fades("fade_ins_ms", "fade-in")
+    fade_outs = load_fades("fade_outs_ms", "fade-out")
     return {
         "project_path": project_path.resolve(),
         "project_name": str(payload.get("project_name") or project_path.stem),
