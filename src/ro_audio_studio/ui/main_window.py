@@ -1,3 +1,5 @@
+import os
+import tempfile
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -472,7 +474,9 @@ class MainWindow:
         controls.pack(side="left", fill="y", padx=(12, 0))
         ttk.Button(controls, text="↑ Mută sus", command=lambda: self._timeline_move(-1)).pack(fill="x", pady=3)
         ttk.Button(controls, text="↓ Mută jos", command=lambda: self._timeline_move(1)).pack(fill="x", pady=3)
-        ttk.Button(controls, text="Previzualizează", command=self._timeline_preview).pack(fill="x", pady=(12, 3))
+        ttk.Button(controls, text="Previzualizează original", command=self._timeline_preview).pack(fill="x", pady=(12, 3))
+        ttk.Button(controls, text="Previzualizează efecte", command=self._timeline_preview_effects).pack(fill="x", pady=3)
+        ttk.Button(controls, text="Oprește redarea", command=self._timeline_stop_preview).pack(fill="x", pady=3)
         ttk.Button(controls, text="Elimină din listă", command=self._timeline_remove).pack(fill="x", pady=3)
         ttk.Label(controls, text="Volum segment").pack(anchor="w", pady=(14, 2))
         self.timeline_volume_label = tk.StringVar(value="100%")
@@ -734,6 +738,49 @@ class MainWindow:
             play_wav(self.timeline_paths[index])
         except Exception as exc:
             messagebox.showerror("Previzualizare", str(exc))
+
+    def _timeline_stop_preview(self):
+        try:
+            stop_playback()
+        except Exception:
+            pass
+        preview_path = getattr(self, "_timeline_preview_path", None)
+        if preview_path:
+            try:
+                Path(preview_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+            self._timeline_preview_path = None
+        self.timeline_status.set("Previzualizarea a fost oprită.")
+
+    def _timeline_preview_effects(self):
+        index = self._timeline_selected_index()
+        if index is None or index >= len(self.timeline_paths):
+            messagebox.showinfo("Editor segmente", "Selectează un segment pentru previzualizare.")
+            return
+        try:
+            self._timeline_stop_preview()
+            descriptor, preview_name = tempfile.mkstemp(prefix="ro_audio_preview_", suffix=".wav")
+            os.close(descriptor)
+            preview_path = Path(preview_name)
+            from ro_audio_studio.services.audio_timeline import render_segment_preview
+            render_segment_preview(
+                self.timeline_paths[index],
+                preview_path,
+                volume=self.timeline_volumes[index],
+                fade_in_ms=self.timeline_fade_ins[index],
+                fade_out_ms=self.timeline_fade_outs[index],
+            )
+            self._timeline_preview_path = preview_path
+            play_wav(preview_path)
+            self.timeline_status.set(
+                f"Previzualizare cu efecte: {self.timeline_paths[index].name} · "
+                f"{round(self.timeline_volumes[index] * 100)}% · "
+                f"IN {self.timeline_fade_ins[index]} ms / OUT {self.timeline_fade_outs[index]} ms"
+            )
+        except Exception as exc:
+            self._timeline_stop_preview()
+            messagebox.showerror("Previzualizare cu efecte", str(exc))
 
     def _timeline_export(self):
         if not self.timeline_paths:
