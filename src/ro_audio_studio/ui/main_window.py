@@ -457,6 +457,8 @@ class MainWindow:
         self.timeline_gap = tk.IntVar(value=250)
         self.timeline_master_volume = tk.DoubleVar(value=100.0)
         self.timeline_crossfade = tk.IntVar(value=0)
+        self.timeline_export_rate = tk.StringVar(value="48 kHz · Video")
+        self.timeline_export_channels = tk.StringVar(value="Păstrează sursa")
         ttk.Label(parent, text="Editor de segmente", font=("Segoe UI Semibold", 18)).pack(anchor="w")
         ttk.Label(parent, text="Încarcă folderul cu segmente WAV generate. Reordonarea și eliminarea sunt non-distructive: fișierele originale nu sunt șterse sau modificate.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 14))
         source = ttk.Frame(parent)
@@ -514,6 +516,18 @@ class MainWindow:
         ttk.Scale(mixer, from_=0, to=200, variable=self.timeline_master_volume, command=self._timeline_set_master).pack(side="left", fill="x", expand=True, padx=10)
         ttk.Button(mixer, text="Resetează", command=self._timeline_reset_master).pack(side="right")
         ttk.Label(parent, text="Crossfade-ul înlocuiește pauza dintre segmente atunci când este activ.").pack(anchor="w")
+        export_box = ttk.LabelFrame(parent, text="Setări export WAV · PCM 16-bit", padding=10)
+        export_box.pack(fill="x", pady=(8, 4))
+        ttk.Label(export_box, text="Frecvență").pack(side="left")
+        ttk.Combobox(
+            export_box, textvariable=self.timeline_export_rate, state="readonly", width=18,
+            values=("22.05 kHz · Compact", "44.1 kHz · CD", "48 kHz · Video"),
+        ).pack(side="left", padx=(6, 18))
+        ttk.Label(export_box, text="Canale").pack(side="left")
+        ttk.Combobox(
+            export_box, textvariable=self.timeline_export_channels, state="readonly", width=18,
+            values=("Păstrează sursa", "Mono", "Stereo"),
+        ).pack(side="left", padx=6)
         preview_row = ttk.Frame(parent)
         preview_row.pack(fill="x", pady=(6, 4))
         ttk.Button(preview_row, text="PREVIZUALIZEAZĂ PROIECTUL COMPLET", command=self._timeline_preview_project).pack(side="left")
@@ -854,6 +868,14 @@ class MainWindow:
                 fade_outs_ms=self.timeline_fade_outs,
                 master_volume=float(self.timeline_master_volume.get()) / 100.0,
                 crossfade_ms=int(self.timeline_crossfade.get()),
+                output_sample_rate={
+                    "22.05 kHz · Compact": 22050,
+                    "44.1 kHz · CD": 44100,
+                    "48 kHz · Video": 48000,
+                }[self.timeline_export_rate.get()],
+                output_channels={
+                    "Păstrează sursa": None, "Mono": 1, "Stereo": 2,
+                }[self.timeline_export_channels.get()],
             )
             self.timeline_status.set(f"Export finalizat: {result}")
             messagebox.showinfo("Export reușit", f"Timeline exportat în:\n{result}")
