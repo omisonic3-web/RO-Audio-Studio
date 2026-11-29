@@ -239,5 +239,67 @@ class FoundationTests(unittest.TestCase):
                 combine_segments([first], first)
 
 
+    def test_timeline_project_round_trip_preserves_order_and_gap(self):
+        from ro_audio_studio.services.timeline_project import save_timeline_project, load_timeline_project
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first, second = root / "first.wav", root / "second.wav"
+            for path in (first, second):
+                with wave.open(str(path), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(16000)
+                    wav.writeframes(b"\\x00\\x00" * 100)
+            project_file = root / "session.roaudio"
+            save_timeline_project([second, first], project_file, gap_ms=425, project_name="Test sesiune")
+            loaded = load_timeline_project(project_file)
+            self.assertEqual(loaded["paths"], [second, first])
+            self.assertEqual(loaded["gap_ms"], 425)
+            self.assertEqual(loaded["project_name"], "Test sesiune")
+            self.assertEqual(loaded["missing_files"], [])
+
+    def test_timeline_project_reports_missing_audio_without_losing_reference(self):
+        import json
+        from ro_audio_studio.services.timeline_project import load_timeline_project
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            missing = root / "moved" / "segment.wav"
+            project_file = root / "session.roaudio"
+            project_file.write_text(json.dumps({
+                "format": "ro-audio-studio-timeline",
+                "format_version": 1,
+                "project_name": "Recuperare",
+                "gap_ms": 250,
+                "segments": [str(missing)],
+            }), encoding="utf-8")
+            loaded = load_timeline_project(project_file)
+            self.assertEqual(loaded["paths"], [missing])
+            self.assertEqual(loaded["missing_files"], [missing])
+
+    def test_timeline_project_rejects_invalid_gap_and_format(self):
+        import json
+        from ro_audio_studio.services.timeline_project import save_timeline_project, load_timeline_project
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            audio = root / "segment.wav"
+            with wave.open(str(audio), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x00\\x00" * 100)
+            with self.assertRaises(ValueError):
+                save_timeline_project([audio], root / "bad.roaudio", gap_ms=4000)
+            invalid = root / "invalid.roaudio"
+            invalid.write_text(json.dumps({
+                "format": "ro-audio-studio-timeline",
+                "format_version": 1,
+                "project_name": "Invalid",
+                "gap_ms": 4000,
+                "segments": [str(audio)],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "pauzei"):
+                load_timeline_project(invalid)
+
+
 if __name__ == "__main__":
     unittest.main()
