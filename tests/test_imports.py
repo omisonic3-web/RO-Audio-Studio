@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -47,6 +48,35 @@ class FoundationTests(unittest.TestCase):
                 wav.writeframes(b"\x00\x00" * 100)
             with self.assertRaises(ValueError):
                 process_wav(source, source)
+
+    def test_voice_library_requires_explicit_permission(self):
+        from ro_audio_studio.services.voice_library import add_voice
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "reference.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(8000)
+                wav.writeframes(b"\x01\x00" * 8000)
+            with self.assertRaises(PermissionError):
+                add_voice(source, "Voce test", permission_confirmed=False)
+
+    def test_voice_library_copies_and_lists_local_reference(self):
+        from ro_audio_studio.services import voice_library
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "reference.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(8000)
+                wav.writeframes(b"\x01\x00" * 8000)
+            with patch.object(voice_library, "PROJECT_ROOT", root), patch.object(voice_library, "DATA_DIR", root / "data"), patch.object(voice_library, "VOICE_DIR", root / "data" / "voices"), patch.object(voice_library, "INDEX_PATH", root / "data" / "voice_library.json"):
+                entry = voice_library.add_voice(source, "Voce test", "Mostră", permission_confirmed=True)
+                self.assertEqual(len(voice_library.list_voices()), 1)
+                self.assertTrue((root / entry["file"]).is_file())
+                self.assertTrue(voice_library.remove_voice(entry["id"], delete_audio=True))
+                self.assertEqual(voice_library.list_voices(), [])
 
 
 if __name__ == "__main__":
