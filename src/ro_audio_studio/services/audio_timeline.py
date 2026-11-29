@@ -13,8 +13,10 @@ def combine_segments(
     destination: str | Path,
     gap_ms: int = 250,
     volumes: list[float] | None = None,
+    fade_ins_ms: list[int] | None = None,
+    fade_outs_ms: list[int] | None = None,
 ) -> Path:
-    """Combine ordered PCM16 mono/stereo WAV segments with optional per-segment gain."""
+    """Combine WAV segments with per-segment gain and linear fades, preserving sources."""
     if not paths:
         raise ValueError("Adaugă cel puțin un segment audio.")
     if isinstance(gap_ms, bool) or not isinstance(gap_ms, int) or not 0 <= gap_ms <= 3000:
@@ -31,6 +33,18 @@ def combine_segments(
             raise ValueError("Volumul fiecărui segment trebuie să fie între 0% și 200%.")
         gains.append(float(value))
 
+    def validate_fades(values, label):
+        if values is None:
+            return [0] * len(source_paths)
+        if len(values) != len(source_paths) or any(
+            isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 5000
+            for value in values
+        ):
+            raise ValueError(f"Trebuie să existe o valoare {label} între 0 și 5000 ms pentru fiecare segment.")
+        return list(values)
+
+    fade_ins = validate_fades(fade_ins_ms, "fade-in")
+    fade_outs = validate_fades(fade_outs_ms, "fade-out")
     target = Path(destination).expanduser()
     if any(path.resolve() == target.resolve() for path in source_paths):
         raise ValueError("Fișierul exportat trebuie să fie diferit de segmentele sursă.")
@@ -64,13 +78,26 @@ def combine_segments(
             if index:
                 output.writeframes(silence)
             gain = gains[index]
-            if gain != 1.0 and frames:
+            fade_in_frames = min(int(rate * fade_ins[index] / 1000), len(frames) // (2 * channels))
+            fade_out_frames = min(int(rate * fade_outs[index] / 1000), len(frames) // (2 * channels))
+            if (gain != 1.0 or fade_in_frames or fade_out_frames) and frames:
                 samples = array.array("h")
                 samples.frombytes(frames)
                 if sys.byteorder != "little":
                     samples.byteswap()
-                for sample_index, sample in enumerate(samples):
-                    samples[sample_index] = max(-32768, min(32767, int(round(sample * gain))))
+                frame_count = len(samples) // channels
+                for frame in range(frame_count):
+                    envelope = 1.0
+                    if fade_in_frames and frame < fade_in_frames:
+                        envelope *= frame / max(1, fade_in_frames)
+                    remaining = frame_count - 1 - frame
+                    if fade_out_frames and remaining < fade_out_frames:
+                        envelope *= remaining / max(1, fade_out_frames)
+                    factor = gain * envelope
+                    if factor != 1.0:
+                        for channel in range(channels):
+                            sample_index = frame * channels + channel
+                            samples[sample_index] = max(-32768, min(32767, int(round(samples[sample_index] * factor))))
                 if sys.byteorder != "little":
                     samples.byteswap()
                 frames = samples.tobytes()
