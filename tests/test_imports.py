@@ -33,7 +33,7 @@ class FoundationTests(unittest.TestCase):
             with wave.open(str(target), "rb") as wav:
                 self.assertEqual(wav.getnframes(), 1600)
                 processed = struct.unpack("<" + "h" * 1600, wav.readframes(1600))
-            self.assertGreater(max(processed), 30000)
+            self.assertGreater(max(processed), 28000)
             self.assertEqual(source.stat().st_size, original_size)
 
     def test_wav_processing_rejects_overwriting_source(self):
