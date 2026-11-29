@@ -29,7 +29,7 @@ def save_timeline_project(
         "format_version": PROJECT_FORMAT_VERSION,
         "project_name": (project_name or target.stem).strip() or target.stem,
         "gap_ms": gap_ms,
-        "segments": [str(path) for path in source_paths],
+        "segments": [str(path) for path in source_paths],\n        "volumes": [float(value) for value in volumes],
     }
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".tmp")
