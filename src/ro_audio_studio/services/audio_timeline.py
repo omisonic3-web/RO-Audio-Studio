@@ -1,18 +1,36 @@
 """Non-destructive WAV segment timeline utilities."""
 from __future__ import annotations
 
+import array
+import math
+import sys
 import wave
 from pathlib import Path
 
 
-def combine_segments(\n    paths: list[str | Path],\n    destination: str | Path,\n    gap_ms: int = 250,\n    volumes: list[float] | None = None,\n) -> Path:
-    """Combine ordered PCM16 mono/stereo WAV segments without modifying sources."""
+def combine_segments(
+    paths: list[str | Path],
+    destination: str | Path,
+    gap_ms: int = 250,
+    volumes: list[float] | None = None,
+) -> Path:
+    """Combine ordered PCM16 mono/stereo WAV segments with optional per-segment gain."""
     if not paths:
         raise ValueError("Adaugă cel puțin un segment audio.")
-    if not 0 <= gap_ms <= 3000:
+    if isinstance(gap_ms, bool) or not isinstance(gap_ms, int) or not 0 <= gap_ms <= 3000:
         raise ValueError("Pauza trebuie să fie între 0 și 3000 ms.")
 
     source_paths = [Path(item).expanduser() for item in paths]
+    if volumes is None:
+        volumes = [1.0] * len(source_paths)
+    if len(volumes) != len(source_paths):
+        raise ValueError("Trebuie să existe un nivel de volum pentru fiecare segment.")
+    gains = []
+    for value in volumes:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= float(value) <= 2.0:
+            raise ValueError("Volumul fiecărui segment trebuie să fie între 0% și 200%.")
+        gains.append(float(value))
+
     target = Path(destination).expanduser()
     if any(path.resolve() == target.resolve() for path in source_paths):
         raise ValueError("Fișierul exportat trebuie să fie diferit de segmentele sursă.")
@@ -45,12 +63,23 @@ def combine_segments(\n    paths: list[str | Path],\n    destination: str | Path
         for index, frames in enumerate(audio_frames):
             if index:
                 output.writeframes(silence)
+            gain = gains[index]
+            if gain != 1.0 and frames:
+                samples = array.array("h")
+                samples.frombytes(frames)
+                if sys.byteorder != "little":
+                    samples.byteswap()
+                for sample_index, sample in enumerate(samples):
+                    samples[sample_index] = max(-32768, min(32767, int(round(sample * gain))))
+                if sys.byteorder != "little":
+                    samples.byteswap()
+                frames = samples.tobytes()
             output.writeframes(frames)
     return target
 
+
 def waveform_peaks(source: str | Path, points: int = 500) -> list[float]:
     """Return normalized peak amplitudes for a compact PCM16 waveform preview."""
-    import math
     import struct
 
     if isinstance(points, bool) or not isinstance(points, int) or points < 1:
@@ -79,10 +108,8 @@ def waveform_peaks(source: str | Path, points: int = 500) -> list[float]:
                 peak = 0
                 for index in range(0, len(samples), channels):
                     frame_peak = max(abs(value) for value in samples[index:index + channels])
-                    if frame_peak > peak:
-                        peak = frame_peak
+                    peak = max(peak, frame_peak)
                 peaks.append(peak / 32768.0)
             return peaks
     except (wave.Error, EOFError) as exc:
         raise ValueError(f"Fișier WAV invalid: {path.name}") from exc
-
