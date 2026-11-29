@@ -33,6 +33,8 @@ class MainWindow:
         self.audio_input = tk.StringVar()
         self.audio_output = tk.StringVar(value=str(OUTPUT_DIR / "audio_procesat.wav"))
         self.audio_status = tk.StringVar(value="Alege un fișier WAV pentru a începe.")
+        self.lufs_value = tk.BooleanVar(value=False)
+        self.lufs_target_value = tk.StringVar(value="-16 LUFS · Podcast")
         self.library_status = tk.StringVar(value="Înregistrările sunt păstrate numai pe acest calculator.")
         self.model_status = tk.StringVar(value="Verificare model local…")
         self.voice_entries = []
@@ -428,7 +430,15 @@ class MainWindow:
         self.fade_value = tk.IntVar(value=20)
         options = ttk.LabelFrame(parent, text="Operațiuni", padding=14)
         options.pack(fill="x", pady=16)
-        ttk.Checkbutton(options, text="Normalizează volumul la -1 dBFS", variable=self.normalize_value).pack(anchor="w", pady=4)
+        ttk.Checkbutton(options, text="Normalizează volumul la -1 dBFS (peak)", variable=self.normalize_value).pack(anchor="w", pady=4)
+        lufs_row = ttk.Frame(options)
+        lufs_row.pack(fill="x", pady=4)
+        ttk.Checkbutton(lufs_row, text="Normalizează loudness (LUFS)", variable=self.lufs_value).pack(side="left")
+        ttk.Combobox(
+            lufs_row, textvariable=self.lufs_target_value, state="readonly", width=22,
+            values=("-16 LUFS · Podcast", "-18 LUFS · Voce", "-19 LUFS · Mono", "-23 LUFS · EBU"),
+        ).pack(side="left", padx=10)
+        ttk.Label(options, text="LUFS folosește pyloudnorm opțional; plafonul de vârf este -1 dBFS. Dacă plafonul limitează câștigul, ținta LUFS poate să nu fie atinsă.", style="Muted.TLabel", wraplength=800).pack(anchor="w", pady=(2, 4))
         ttk.Checkbutton(options, text="Elimină liniștea de la început și sfârșit", variable=self.trim_value).pack(anchor="w", pady=4)
         fade_row = ttk.Frame(options)
         fade_row.pack(fill="x", pady=5)
@@ -1052,7 +1062,12 @@ class MainWindow:
             messagebox.showwarning("Fișiere lipsă", "Alege fișierul sursă și destinația.")
             return
         try:
-            result = process_wav(source, destination, normalize=self.normalize_value.get(), trim_silence=self.trim_value.get(), fade_ms=int(self.fade_value.get()))
+            selected_lufs = float(self.lufs_target_value.get().split()[0]) if self.lufs_value.get() else None
+            result = process_wav(
+                source, destination, normalize=self.normalize_value.get(),
+                trim_silence=self.trim_value.get(), fade_ms=int(self.fade_value.get()),
+                target_lufs=selected_lufs,
+            )
             self.audio_status.set(f"Export finalizat: {result}")
             messagebox.showinfo("Procesare terminată", f"Fișier creat:\n{result}")
         except Exception as exc:
