@@ -86,6 +86,52 @@ class FoundationTests(unittest.TestCase):
                 self.assertTrue(voice_library.remove_voice(entry["id"], delete_audio=True))
                 self.assertEqual(voice_library.list_voices(), [])
 
+    def test_xtts_validates_reference_before_loading_model(self):
+        from ro_audio_studio.engines.tts.coqui_xtts import CoquiXTTS
+        from ro_audio_studio.engines.tts.base import TTSRequest
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            invalid = root / "low_rate.wav"
+            with wave.open(str(invalid), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(8000)
+                wav.writeframes(b"\\x00\\x00" * 8000)
+            engine = CoquiXTTS()
+            with patch.object(engine, "_load") as load:
+                with self.assertRaisesRegex(ValueError, "16 kHz"):
+                    engine.generate(TTSRequest("Salut!", root / "out.wav", speaker_wav=invalid))
+                load.assert_not_called()
+
+    def test_xtts_passes_sentence_splitting_to_engine(self):
+        from ro_audio_studio.engines.tts.coqui_xtts import CoquiXTTS
+        from ro_audio_studio.engines.tts.base import TTSRequest
+
+        class FakeEngine:
+            def __init__(self):
+                self.kwargs = None
+
+            def tts_to_file(self, **kwargs):
+                self.kwargs = kwargs
+                Path(kwargs["file_path"]).write_bytes(b"fake wav output")
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            speaker = root / "speaker.wav"
+            with wave.open(str(speaker), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x00\\x00" * 16000)
+            fake = FakeEngine()
+            engine = CoquiXTTS()
+            with patch.object(engine, "_load", return_value=fake):
+                result = engine.generate(TTSRequest("Salut!", root / "out.wav", speaker_wav=speaker))
+            self.assertTrue(result.is_file())
+            self.assertTrue(fake.kwargs["split_sentences"])
+            self.assertEqual(fake.kwargs["language"], "ro")
+            self.assertEqual(fake.kwargs["speed"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
