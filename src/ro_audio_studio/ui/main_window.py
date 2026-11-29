@@ -10,6 +10,7 @@ from ro_audio_studio.services.diagnostics import format_diagnostics, run_diagnos
 from ro_audio_studio.services.generation import VoiceGenerationService
 from ro_audio_studio.services import voice_library
 from ro_audio_studio.services.voice_presets import get_preset, list_presets
+from ro_audio_studio.services import model_manager
 
 
 class MainWindow:
@@ -30,11 +31,13 @@ class MainWindow:
         self.audio_output = tk.StringVar(value=str(OUTPUT_DIR / "audio_procesat.wav"))
         self.audio_status = tk.StringVar(value="Alege un fișier WAV pentru a începe.")
         self.library_status = tk.StringVar(value="Înregistrările sunt păstrate numai pe acest calculator.")
+        self.model_status = tk.StringVar(value="Verificare model local…")
         self.voice_entries = []
         self._style()
         self._build()
         self._refresh_engine_status()
         self._refresh_voice_library()
+        self._check_model_status()
 
     def _style(self):
         style = ttk.Style()
@@ -116,6 +119,14 @@ class MainWindow:
         ttk.Button(actions, text="Deschide folderul export", command=self._open_output_folder).pack(side="left", padx=10)
         self.voice_status = ttk.Label(parent, text="Motor: verificare…", style="Muted.TLabel", wraplength=850)
         self.voice_status.pack(anchor="w", pady=(14, 0))
+        model_panel = ttk.LabelFrame(parent, text="Model XTTS-v2 · administrare locală", padding=10)
+        model_panel.pack(fill="x", pady=(12, 0))
+        ttk.Label(model_panel, textvariable=self.model_status, style="Muted.TLabel", wraplength=800).pack(anchor="w", pady=(0, 8))
+        model_actions = ttk.Frame(model_panel)
+        model_actions.pack(anchor="w")
+        ttk.Button(model_actions, text="Verifică modelul", command=self._check_model_status).pack(side="left")
+        self.download_model_button = ttk.Button(model_actions, text="Descarcă modelul…", command=self._download_model)
+        self.download_model_button.pack(side="left", padx=8)
 
     def _build_library_tab(self, parent):
         ttk.Label(parent, text="Biblioteca vocală locală", font=("Segoe UI Semibold", 16)).pack(anchor="w")
@@ -188,6 +199,45 @@ class MainWindow:
     def _refresh_engine_status(self):
         status = CoquiXTTS(use_gpu=False).status()
         self.voice_status.configure(text=f"Motor: {status.message} · accelerarea GPU este dezactivată.")
+
+    def _check_model_status(self):
+        try:
+            report = model_manager.inspect_model()
+            if report["installed"]:
+                self.model_status.set(f"{report['message']}\\nLocație: {report['path']}")
+            else:
+                self.model_status.set(report["message"] + " Descărcarea este opțională și pornește numai la apăsarea butonului.")
+        except Exception as exc:
+            self.model_status.set(f"Verificarea modelului a eșuat: {exc}")
+
+    def _download_model(self):
+        status = CoquiXTTS(use_gpu=False).status()
+        if not status.available:
+            messagebox.showwarning("Coqui TTS lipsește", "Instalează mai întâi motorul din requirements-tts.txt într-un mediu virtual.")
+            return
+        prompt = "Se vor descărca fișierele modelului XTTS-v2. Descărcarea poate necesita câțiva GB de spațiu și internet.\\n\\nModelul nu va fi încărcat în memoria RAM și nu începe generarea audio. Continui?"
+        if not messagebox.askyesno("Descărcare XTTS-v2", prompt):
+            return
+        self.download_model_button.configure(state="disabled")
+        self.model_status.set("Se descarcă/verifică fișierele modelului…")
+        def worker():
+            try:
+                result = model_manager.download_model()
+                self.root.after(0, lambda result=result: self._model_download_done(result))
+            except Exception as exc:
+                error = str(exc)
+                self.root.after(0, lambda error=error: self._model_download_failed(error))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _model_download_done(self, result):
+        self.download_model_button.configure(state="normal")
+        self.model_status.set(f"{result['message']}\\nFișier model: {result['model_path']}")
+        messagebox.showinfo("Model pregătit", "Fișierele modelului au fost descărcate. La prima generare, XTTS va trebui încărcat în RAM.")
+
+    def _model_download_failed(self, error):
+        self.download_model_button.configure(state="normal")
+        self.model_status.set("Descărcarea modelului nu a reușit.")
+        messagebox.showerror("Manager model", error)
 
     def _show_diagnostics(self):
         try:
