@@ -709,8 +709,10 @@ class MainWindow:
         selected = self._timeline_selected_index()
         self.timeline_list.delete(0, tk.END)
         for index, path in enumerate(self.timeline_paths, start=1):
-            volume = round(self.timeline_volumes[index - 1] * 100)
-            self.timeline_list.insert(tk.END, f"{index:02d}. {path.name}  ·  {volume}%")
+            position = index - 1
+            volume = round(self.timeline_volumes[position] * 100)
+            fade_in, fade_out = self.timeline_fade_ins[position], self.timeline_fade_outs[position]
+            self.timeline_list.insert(tk.END, f"{index:02d}. {path.name}  ·  {volume}%  ·  IN {fade_in} ms / OUT {fade_out} ms")
         if selected is not None and selected < len(self.timeline_paths):
             self.timeline_list.selection_set(selected)
 
