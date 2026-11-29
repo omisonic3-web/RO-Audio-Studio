@@ -2,7 +2,7 @@
 
 **Romanian AI Voice & Professional Audio Studio** — a local-first desktop workspace for Romanian speech generation and audio production.
 
-> Status: early foundation. Romanian TTS workspace, sentence-aware segmented generation, optional per-segment WAV export, a non-destructive WAV timeline editor with project save/load and waveform previews, six voice presets, XTTS input validation, a local model manager, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
+> Status: early foundation. Romanian TTS workspace, sentence-aware segmented generation, optional per-segment WAV export, a non-destructive WAV timeline editor with project save/load, waveform previews, and per-segment volume control, six voice presets, XTTS input validation, a local model manager, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
 
 ## Current features
 
@@ -16,7 +16,7 @@
 - **WAV processing:** peak normalization, leading/trailing silence trimming, fade-in/fade-out and Windows preview controls.
 - Processing accepts uncompressed PCM WAV, 16-bit, mono or stereo. Other formats/bit depths are rejected clearly.
 - Processing writes to a separate destination; it never overwrites the source.
-- **Timeline editor:** view a compact waveform preview for the selected WAV segment and save/reopen the ordered segment list and pause setting in a `.roaudio` project file. Projects reference the original WAV files rather than copying or modifying them; missing source files are reported when reopening.\n- No AI model is downloaded automatically and no audio is uploaded.
+- **Timeline editor:** view a compact waveform preview for the selected WAV segment, set each segment's volume independently (0–200%), and save/reopen order, volume, and pause settings in a `.roaudio` project file. Volume changes are applied only to the exported WAV; source files remain unchanged. Projects reference the original WAV files rather than copying or modifying them; missing source files are reported when reopening.\n- No AI model is downloaded automatically and no audio is uploaded.
 
 ## Requirements
 
