@@ -206,6 +206,8 @@ class MainWindow:
         source.pack(fill="x", pady=(0, 10))
         ttk.Button(source, text="Încarcă folder segmente…", command=self._timeline_load_folder).pack(side="left")
         ttk.Button(source, text="Adaugă fișiere WAV…", command=self._timeline_add_files).pack(side="left", padx=8)
+        ttk.Button(source, text="Deschide proiect…", command=self._timeline_open_project).pack(side="left", padx=(8, 0))
+        ttk.Button(source, text="Salvează proiect…", command=self._timeline_save_project).pack(side="left", padx=8)
         self.timeline_status = tk.StringVar(value="Niciun segment încărcat.")
         ttk.Label(parent, textvariable=self.timeline_status, style="Muted.TLabel").pack(anchor="w", pady=(0, 8))
         body = ttk.Frame(parent)
@@ -223,6 +225,70 @@ class MainWindow:
         ttk.Label(options, text="Pauză între segmente (ms)").pack(side="left")
         ttk.Spinbox(options, from_=0, to=3000, increment=50, textvariable=self.timeline_gap, width=8).pack(side="left", padx=8)
         ttk.Button(parent, text="EXPORTĂ TIMELINE-UL ÎNTR-UN WAV", style="Accent.TButton", command=self._timeline_export).pack(anchor="w", pady=6)
+
+    def _timeline_save_project(self):
+        if not self.timeline_paths:
+            messagebox.showwarning("Proiect gol", "Adaugă cel puțin un segment înainte de salvare.")
+            return
+        destination = filedialog.asksaveasfilename(
+            title="Salvează proiectul RO Audio Studio",
+            defaultextension=".roaudio",
+            filetypes=[("Proiect RO Audio Studio", "*.roaudio")],
+            initialfile="proiect_audio.roaudio",
+        )
+        if not destination:
+            return
+        try:
+            from ro_audio_studio.services.timeline_project import save_timeline_project
+            result = save_timeline_project(
+                self.timeline_paths,
+                destination,
+                gap_ms=int(self.timeline_gap.get()),
+            )
+            self.timeline_status.set(f"Proiect salvat: {result.name}")
+            messagebox.showinfo(
+                "Proiect salvat",
+                f"Proiectul a fost salvat. Fișierele WAV originale nu au fost copiate sau modificate.\\n\\n{result}",
+            )
+        except Exception as exc:
+            messagebox.showerror("Salvare proiect", str(exc))
+
+    def _timeline_open_project(self):
+        source = filedialog.askopenfilename(
+            title="Deschide proiect RO Audio Studio",
+            filetypes=[("Proiect RO Audio Studio", "*.roaudio"), ("Toate fișierele", "*.*")],
+        )
+        if not source:
+            return
+        try:
+            from ro_audio_studio.services.timeline_project import load_timeline_project
+            project = load_timeline_project(source)
+            self.timeline_paths = project["paths"]
+            self.timeline_gap.set(project["gap_ms"])
+            self._timeline_refresh()
+            missing = project["missing_files"]
+            if missing:
+                preview = "\\n".join(str(path) for path in missing[:5])
+                extra = f"\\n… și încă {len(missing) - 5} fișiere." if len(missing) > 5 else ""
+                self.timeline_status.set(
+                    f"Proiect încărcat · {len(missing)} fișiere sursă lipsesc."
+                )
+                messagebox.showwarning(
+                    "Unele segmente lipsesc",
+                    "Proiectul a fost deschis, dar următoarele fișiere WAV nu au fost găsite.\\n"
+                    "Mutarea fișierelor sursă după salvarea proiectului poate produce această situație.\\n\\n"
+                    f"{preview}{extra}",
+                )
+            else:
+                self.timeline_status.set(
+                    f"Proiect: {project['project_name']} · {len(self.timeline_paths)} segmente încărcate."
+                )
+                messagebox.showinfo(
+                    "Proiect deschis",
+                    f"Proiectul „{project['project_name']}” a fost încărcat cu succes.",
+                )
+        except Exception as exc:
+            messagebox.showerror("Deschidere proiect", str(exc))
 
     def _timeline_refresh(self):
         self.timeline_list.delete(0, tk.END)
