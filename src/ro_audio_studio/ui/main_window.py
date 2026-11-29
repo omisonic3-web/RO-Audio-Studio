@@ -1,6 +1,6 @@
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from pathlib import Path
 
 from ro_audio_studio.config import APP_NAME, APP_VERSION, OUTPUT_DIR
@@ -8,6 +8,7 @@ from ro_audio_studio.engines.tts import CoquiXTTS
 from ro_audio_studio.services.audio_processing import play_wav, process_wav, stop_playback
 from ro_audio_studio.services.diagnostics import format_diagnostics, run_diagnostics
 from ro_audio_studio.services.generation import VoiceGenerationService
+from ro_audio_studio.services import voice_library
 
 
 class MainWindow:
@@ -21,14 +22,16 @@ class MainWindow:
         self.reference_value = tk.StringVar()
         self.output_value = tk.StringVar(value=str(OUTPUT_DIR / "voce_romana.wav"))
         self.speed_value = tk.DoubleVar(value=1.0)
-        self.gpu_value = tk.BooleanVar(value=False)
         self.status_value = tk.StringVar(value="Pregătit · generare vocală pe CPU")
         self.audio_input = tk.StringVar()
         self.audio_output = tk.StringVar(value=str(OUTPUT_DIR / "audio_procesat.wav"))
         self.audio_status = tk.StringVar(value="Alege un fișier WAV pentru a începe.")
+        self.library_status = tk.StringVar(value="Înregistrările sunt păstrate numai pe acest calculator.")
+        self.voice_entries = []
         self._style()
         self._build()
         self._refresh_engine_status()
+        self._refresh_voice_library()
 
     def _style(self):
         style = ttk.Style()
@@ -44,7 +47,7 @@ class MainWindow:
         style.configure("Title.TLabel", background="#10141c", foreground="#ffffff", font=("Segoe UI Semibold", 23))
         style.configure("Accent.TButton", font=("Segoe UI Semibold", 10), padding=(16, 10))
         style.configure("TNotebook", background="#10141c", borderwidth=0)
-        style.configure("TNotebook.Tab", padding=(18, 10), background="#202a38", foreground="#dce5f1")
+        style.configure("TNotebook.Tab", padding=(15, 10), background="#202a38", foreground="#dce5f1")
         style.map("TNotebook.Tab", background=[("selected", "#315f91")], foreground=[("selected", "#ffffff")])
 
     def _build(self):
@@ -57,12 +60,15 @@ class MainWindow:
         notebook = ttk.Notebook(outer)
         notebook.pack(fill="both", expand=True)
         voice_tab = ttk.Frame(notebook, padding=18)
+        library_tab = ttk.Frame(notebook, padding=18)
         sound_tab = ttk.Frame(notebook, padding=18)
         process_tab = ttk.Frame(notebook, padding=18)
         notebook.add(voice_tab, text="  VOCE ROMÂNEASCĂ  ")
+        notebook.add(library_tab, text="  BIBLIOTECĂ VOCALĂ  ")
         notebook.add(sound_tab, text="  SUNETE & MUZICĂ  ")
         notebook.add(process_tab, text="  PROCESARE AUDIO  ")
         self._build_voice_tab(voice_tab)
+        self._build_library_tab(library_tab)
         self._build_sound_tab(sound_tab)
         self._build_process_tab(process_tab)
         footer = ttk.Frame(outer)
@@ -82,6 +88,7 @@ class MainWindow:
         ttk.Label(row, text="Înregistrare WAV de referință").pack(side="left")
         ttk.Entry(row, textvariable=self.reference_value).pack(side="left", fill="x", expand=True, padx=10)
         ttk.Button(row, text="Alege fișier", command=self._choose_reference).pack(side="left")
+        ttk.Button(row, text="Din bibliotecă", command=self._use_selected_voice).pack(side="left", padx=(6, 0))
         controls = ttk.Frame(parent)
         controls.pack(fill="x", pady=12)
         ttk.Label(controls, text="Viteză").pack(side="left")
@@ -99,6 +106,21 @@ class MainWindow:
         ttk.Button(actions, text="Deschide folderul export", command=self._open_output_folder).pack(side="left", padx=10)
         self.voice_status = ttk.Label(parent, text="Motor: verificare…", style="Muted.TLabel", wraplength=850)
         self.voice_status.pack(anchor="w", pady=(14, 0))
+
+    def _build_library_tab(self, parent):
+        ttk.Label(parent, text="Biblioteca vocală locală", font=("Segoe UI Semibold", 16)).pack(anchor="w")
+        ttk.Label(parent, text="Păstrează organizate înregistrările WAV folosite ca referințe pentru XTTS-v2. Fișierele și descrierile rămân pe calculatorul tău.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 12))
+        self.voice_list = tk.Listbox(parent, height=13, bg="#19212d", fg="#f0f4fa", selectbackground="#315f91", selectforeground="#ffffff", relief="flat", highlightthickness=0, font=("Segoe UI", 10), activestyle="none")
+        self.voice_list.pack(fill="both", expand=True, pady=(0, 12))
+        self.voice_list.bind("<Double-Button-1>", lambda _event: self._use_selected_voice())
+        actions = ttk.Frame(parent)
+        actions.pack(fill="x")
+        ttk.Button(actions, text="Adaugă voce…", style="Accent.TButton", command=self._add_library_voice).pack(side="left")
+        ttk.Button(actions, text="Folosește pentru TTS", command=self._use_selected_voice).pack(side="left", padx=8)
+        ttk.Button(actions, text="Previzualizează", command=self._preview_library_voice).pack(side="left")
+        ttk.Button(actions, text="Elimină", command=self._remove_library_voice).pack(side="left", padx=8)
+        ttk.Button(actions, text="Reîmprospătează", command=self._refresh_voice_library).pack(side="right")
+        ttk.Label(parent, textvariable=self.library_status, style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(12, 0))
 
     def _build_sound_tab(self, parent):
         ttk.Label(parent, text="Producție audio", font=("Segoe UI Semibold", 16)).pack(anchor="w")
@@ -157,6 +179,74 @@ class MainWindow:
             messagebox.showinfo("Diagnostic sistem", format_diagnostics(run_diagnostics()))
         except Exception as exc:
             messagebox.showerror("Diagnostic", f"Verificarea a eșuat:\n{exc}")
+
+    def _refresh_voice_library(self):
+        self.voice_list.delete(0, tk.END)
+        try:
+            self.voice_entries = voice_library.list_voices()
+            for entry in self.voice_entries:
+                self.voice_list.insert(tk.END, f"{entry['name']}  ·  {entry.get('description') or 'Fără descriere'}")
+            self.library_status.set(f"{len(self.voice_entries)} voci în biblioteca locală · numai WAV-urile copiate aici sunt gestionate de aplicație.")
+        except Exception as exc:
+            self.voice_entries = []
+            self.library_status.set(f"Biblioteca nu poate fi citită: {exc}")
+
+    def _selected_library_entry(self):
+        selection = self.voice_list.curselection()
+        if not selection:
+            messagebox.showinfo("Bibliotecă vocală", "Selectează mai întâi o voce din listă.")
+            return None
+        index = selection[0]
+        if index >= len(self.voice_entries):
+            return None
+        return self.voice_entries[index]
+
+    def _add_library_voice(self):
+        source = filedialog.askopenfilename(title="Importă înregistrare vocală", filetypes=[("WAV PCM", "*.wav")])
+        if not source:
+            return
+        name = simpledialog.askstring("Nume voce", "Cum dorești să apară această voce în bibliotecă?", parent=self.root)
+        if not name:
+            return
+        description = simpledialog.askstring("Descriere", "Descriere opțională (ex. feminină, narativă, caldă):", parent=self.root) or ""
+        consent = messagebox.askyesno("Confirmarea permisiunii", "Confirmi că persoana a cărei voce este înregistrată și-a dat acordul explicit pentru folosirea acestei înregistrări ca referință vocală?\n\nFișierul va fi copiat local în biblioteca aplicației.")
+        if not consent:
+            self.library_status.set("Import anulat: nu a fost confirmată permisiunea explicită.")
+            return
+        try:
+            entry = voice_library.add_voice(source, name, description, permission_confirmed=True)
+            self._refresh_voice_library()
+            self.library_status.set(f"Vocea „{entry['name']}” a fost copiată în biblioteca locală.")
+        except Exception as exc:
+            messagebox.showerror("Import voce", str(exc))
+
+    def _use_selected_voice(self):
+        entry = self._selected_library_entry()
+        if entry:
+            path = Path(voice_library.PROJECT_ROOT) / entry["file"]
+            self.reference_value.set(str(path))
+            self.status_value.set(f"Referință vocală selectată: {entry['name']}")
+
+    def _preview_library_voice(self):
+        entry = self._selected_library_entry()
+        if entry:
+            try:
+                play_wav(Path(voice_library.PROJECT_ROOT) / entry["file"])
+            except Exception as exc:
+                messagebox.showerror("Previzualizare", str(exc))
+
+    def _remove_library_voice(self):
+        entry = self._selected_library_entry()
+        if not entry:
+            return
+        if not messagebox.askyesno("Elimină vocea", f"Elimini „{entry['name']}” din bibliotecă?"):
+            return
+        delete_audio = messagebox.askyesno("Șterge și fișierul?", "Dorești să ștergi definitiv și copia WAV stocată în biblioteca aplicației? Fișierul original importat nu este afectat.")
+        try:
+            voice_library.remove_voice(entry["id"], delete_audio=delete_audio)
+            self._refresh_voice_library()
+        except Exception as exc:
+            messagebox.showerror("Eliminare voce", str(exc))
 
     def _choose_reference(self):
         path = filedialog.askopenfilename(title="Alege înregistrarea vocală", filetypes=[("Fișiere WAV", "*.wav"), ("Toate fișierele", "*.*")])
