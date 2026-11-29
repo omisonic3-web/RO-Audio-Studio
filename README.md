@@ -2,13 +2,13 @@
 
 **Romanian AI Voice & Professional Audio Studio** — a local-first desktop workspace for Romanian speech generation and audio production.
 
-> Status: early foundation. Romanian TTS workspace, six voice presets, XTTS input validation and sentence splitting, a local model manager, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
+> Status: early foundation. Romanian TTS workspace, sentence-aware segmented generation, optional per-segment WAV export, six voice presets, XTTS input validation, a local model manager, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
 
 ## Current features
 
 - Romanian-first desktop GUI built with Python Tkinter.
 - Optional Coqui XTTS-v2 adapter; CPU mode is the default.
-- XTTS validates reference WAV format, sample rate and duration before loading the model; sentence splitting is enabled for longer text.
+- XTTS validates reference WAV format, sample rate and duration before loading the model. Long text is split into sentence-aware chunks, generated separately and assembled into one PCM WAV with configurable inter-segment silence. Individual segment WAVs can also be retained in a sibling folder.
 - **Romanian voice presets:** Narrator, Audiobook, Documentary, Advertisement, Conversation and Expressive Voice. Each preset selects a practical starting speed; speed remains manually adjustable. Presets do not alter speaker identity or guarantee acting style.
 - Manual environment diagnostics for Python, Tkinter, PyTorch, Coqui, CUDA, disk space and export permissions.
 - Romanian text cleanup and local pronunciation overrides.
@@ -65,7 +65,7 @@ Voice reference recordings can contain sensitive identifying audio. Obtain expli
 3. Voice library and pronunciation dictionary.
 4. WAV processing and export presets.
 5. Procedural sound effects, ambience and instrumental music.
-6. Packaging, tests and performance tuning.
+6. Sentence-aware segmented generation and optional individual segment export.\n7. Packaging, tests and performance tuning.
 
 ## Licence
 
