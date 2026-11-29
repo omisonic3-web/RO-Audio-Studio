@@ -1,4 +1,5 @@
 from pathlib import Path
+import wave
 
 from .base import EngineStatus, TTSRequest
 
@@ -44,6 +45,29 @@ class CoquiXTTS:
                 ) from exc
         return self._tts
 
+    @staticmethod
+    def _validate_speaker_wav(speaker: Path) -> None:
+        if not speaker.is_file():
+            raise FileNotFoundError(f"Înregistrarea vocală nu există: {speaker}")
+        try:
+            with wave.open(str(speaker), "rb") as wav:
+                channels = wav.getnchannels()
+                sample_width = wav.getsampwidth()
+                frame_rate = wav.getframerate()
+                frames = wav.getnframes()
+                compression = wav.getcomptype()
+        except (wave.Error, EOFError) as exc:
+            raise ValueError("Referința vocală trebuie să fie un fișier WAV valid, necomprimat.") from exc
+
+        if channels not in (1, 2):
+            raise ValueError("Referința vocală trebuie să fie mono sau stereo.")
+        if sample_width != 2 or compression != "NONE":
+            raise ValueError("Referința vocală trebuie să fie WAV PCM pe 16 biți.")
+        if frame_rate < 16000:
+            raise ValueError("Referința vocală trebuie să aibă minimum 16 kHz.")
+        if frames / float(frame_rate) < 0.5:
+            raise ValueError("Referința vocală trebuie să aibă cel puțin 0,5 secunde.")
+
     def generate(self, request: TTSRequest) -> Path:
         text = request.text.strip()
         if not text:
@@ -53,26 +77,29 @@ class CoquiXTTS:
         if not 0.5 <= request.speed <= 2.0:
             raise ValueError("Viteza trebuie să fie între 0.5 și 2.0.")
 
-        output = Path(request.output_path)
-        output.parent.mkdir(parents=True, exist_ok=True)
-        engine = self._load()
-
-        kwargs = {
-            "text": text,
-            "file_path": str(output),
-            "language": "ro",
-            "speed": request.speed,
-        }
-        if request.speaker_wav:
-            speaker = Path(request.speaker_wav)
-            if not speaker.is_file():
-                raise FileNotFoundError(f"Înregistrarea vocală nu există: {speaker}")
-            kwargs["speaker_wav"] = str(speaker)
-        else:
+        if not request.speaker_wav:
             raise ValueError(
                 "XTTS-v2 are nevoie de o înregistrare WAV de referință pentru voce. "
                 "Adaugă o înregistrare pentru care ai permisiunea explicită a vorbitorului."
             )
+        speaker = Path(request.speaker_wav).expanduser()
+        self._validate_speaker_wav(speaker)
+
+        output = Path(request.output_path).expanduser()
+        if output.resolve() == speaker.resolve():
+            raise ValueError("Fișierul rezultat nu poate suprascrie înregistrarea de referință.")
+        output.parent.mkdir(parents=True, exist_ok=True)
+
+        # Validate all user inputs before loading XTTS, which may download a large model.
+        engine = self._load()
+        kwargs = {
+            "text": text,
+            "file_path": str(output),
+            "language": "ro",
+            "speaker_wav": str(speaker),
+            "speed": request.speed,
+            "split_sentences": True,
+        }
 
         try:
             engine.tts_to_file(**kwargs)
