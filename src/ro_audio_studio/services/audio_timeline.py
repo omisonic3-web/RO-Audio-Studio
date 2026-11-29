@@ -105,6 +105,24 @@ def combine_segments(
     return target
 
 
+def render_segment_preview(
+    source: str | Path,
+    destination: str | Path,
+    volume: float = 1.0,
+    fade_in_ms: int = 0,
+    fade_out_ms: int = 0,
+) -> Path:
+    """Render one segment's current timeline effects to a separate preview WAV."""
+    return combine_segments(
+        [source],
+        destination,
+        gap_ms=0,
+        volumes=[volume],
+        fade_ins_ms=[fade_in_ms],
+        fade_outs_ms=[fade_out_ms],
+    )
+
+
 def waveform_peaks(source: str | Path, points: int = 500) -> list[float]:
     """Return normalized peak amplitudes for a compact PCM16 waveform preview."""
     import struct
