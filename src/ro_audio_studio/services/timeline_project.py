@@ -6,20 +6,30 @@ from pathlib import Path
 
 PROJECT_FORMAT_VERSION = 1
 MAX_GAP_MS = 3000
+MAX_CROSSFADE_MS = 3000
+
+
+def _validate_master_volume(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= float(value) <= 2.0:
+        raise ValueError("Volumul master trebuie să fie între 0% și 200%.")
+    return float(value)
+
+
+def _validate_crossfade(value):
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_CROSSFADE_MS:
+        raise ValueError("Crossfade-ul trebuie să fie un număr întreg între 0 și 3000 ms.")
+    return value
 
 
 def save_timeline_project(
-    paths: list[str | Path],
-    destination: str | Path,
-    gap_ms: int = 250,
-    project_name: str | None = None,
-    volumes: list[float] | None = None,
-    fade_ins_ms: list[int] | None = None,
-    fade_outs_ms: list[int] | None = None,
-) -> Path:
+    paths, destination, gap_ms=250, project_name=None, volumes=None,
+    fade_ins_ms=None, fade_outs_ms=None, master_volume=1.0, crossfade_ms=0,
+):
     """Save timeline order and settings; audio files are referenced, never copied."""
     if isinstance(gap_ms, bool) or not isinstance(gap_ms, int) or not 0 <= gap_ms <= MAX_GAP_MS:
         raise ValueError("Pauza trebuie să fie un număr întreg între 0 și 3000 ms.")
+    master_volume = _validate_master_volume(master_volume)
+    crossfade_ms = _validate_crossfade(crossfade_ms)
     target = Path(destination).expanduser()
     if target.suffix.lower() != ".roaudio":
         raise ValueError("Proiectele RO Audio Studio trebuie salvate cu extensia .roaudio.")
@@ -43,7 +53,6 @@ def save_timeline_project(
         ):
             raise ValueError(f"Trebuie să existe o valoare {label} între 0 și 5000 ms pentru fiecare segment.")
         return list(values)
-
     fade_ins = validate_fades(fade_ins_ms, "fade-in")
     fade_outs = validate_fades(fade_outs_ms, "fade-out")
     payload = {
@@ -51,6 +60,8 @@ def save_timeline_project(
         "format_version": PROJECT_FORMAT_VERSION,
         "project_name": (project_name or target.stem).strip() or target.stem,
         "gap_ms": gap_ms,
+        "master_volume": master_volume,
+        "crossfade_ms": crossfade_ms,
         "segments": [str(path) for path in source_paths],
         "volumes": [float(value) for value in volumes],
         "fade_ins_ms": fade_ins,
@@ -67,7 +78,7 @@ def save_timeline_project(
     return target
 
 
-def load_timeline_project(source: str | Path) -> dict:
+def load_timeline_project(source):
     """Load project metadata and report missing source audio without discarding it."""
     project_path = Path(source).expanduser()
     if not project_path.is_file():
@@ -86,6 +97,8 @@ def load_timeline_project(source: str | Path) -> dict:
     gap_ms = payload.get("gap_ms")
     if isinstance(gap_ms, bool) or not isinstance(gap_ms, int) or not 0 <= gap_ms <= MAX_GAP_MS:
         raise ValueError("Valoarea pauzei din proiect este invalidă.")
+    master_volume = _validate_master_volume(payload.get("master_volume", 1.0))
+    crossfade_ms = _validate_crossfade(payload.get("crossfade_ms", 0))
     resolved = [Path(item).expanduser() for item in paths]
     volumes = payload.get("volumes", [1.0] * len(resolved))
     if not isinstance(volumes, list) or len(volumes) != len(resolved) or any(
@@ -101,7 +114,6 @@ def load_timeline_project(source: str | Path) -> dict:
         ):
             raise ValueError(f"Lista valorilor {label} din proiect este invalidă.")
         return list(values)
-
     fade_ins = load_fades("fade_ins_ms", "fade-in")
     fade_outs = load_fades("fade_outs_ms", "fade-out")
     return {
@@ -109,6 +121,8 @@ def load_timeline_project(source: str | Path) -> dict:
         "project_name": str(payload.get("project_name") or project_path.stem),
         "paths": resolved,
         "gap_ms": gap_ms,
+        "master_volume": master_volume,
+        "crossfade_ms": crossfade_ms,
         "volumes": [float(value) for value in volumes],
         "fade_ins_ms": fade_ins,
         "fade_outs_ms": fade_outs,
