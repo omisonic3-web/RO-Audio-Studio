@@ -65,6 +65,31 @@ class FoundationTests(unittest.TestCase):
             self.assertGreater(max(processed), 28000)
             self.assertEqual(source.stat().st_size, original_size)
 
+    def test_lufs_normalization_rejects_invalid_target_before_optional_import(self):
+        from ro_audio_studio.services.audio_processing import process_wav
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x10\\x00" * 16000)
+            with self.assertRaisesRegex(ValueError, "Ținta LUFS"):
+                process_wav(source, Path(folder) / "out.wav", normalize=False, trim_silence=False, target_lufs=-40)
+
+    def test_lufs_normalization_reports_optional_dependency(self):
+        from ro_audio_studio.services.audio_processing import process_wav
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x10\\x00" * 16000)
+            with patch.dict(sys.modules, {"pyloudnorm": None}):
+                with self.assertRaisesRegex(RuntimeError, "requirements-audio.txt"):
+                    process_wav(source, Path(folder) / "out.wav", normalize=False, trim_silence=False, target_lufs=-16)
+
     def test_wav_processing_rejects_overwriting_source(self):
         from ro_audio_studio.services.audio_processing import process_wav
         with tempfile.TemporaryDirectory() as folder:
