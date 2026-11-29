@@ -152,6 +152,55 @@ class FoundationTests(unittest.TestCase):
             self.assertEqual(fake.kwargs["language"], "ro")
             self.assertEqual(fake.kwargs["speed"], 1.0)
 
+    def test_text_segmentation_preserves_sentence_order_and_limits_size(self):
+        from ro_audio_studio.services.text_segmentation import split_text
+        parts = split_text("Prima propoziție. A doua propoziție este ceva mai lungă! A treia.", max_chars=40)
+        self.assertEqual(" ".join(parts), "Prima propoziție. A doua propoziție este ceva mai lungă! A treia.")
+        self.assertTrue(all(len(part) <= 40 for part in parts))
+
+    def test_segmented_generation_combines_wav_and_keeps_individual_segments(self):
+        import struct
+        from ro_audio_studio.services.generation import VoiceGenerationService
+
+        class FakeEngine:
+            def __init__(self):
+                self.calls = []
+
+            def generate(self, request):
+                self.calls.append(request.text)
+                with wave.open(str(request.output_path), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(8000)
+                    wav.writeframes(struct.pack("<h", 1000) * 800)
+                return request.output_path
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            speaker = root / "speaker.wav"
+            with wave.open(str(speaker), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x00\\x00" * 16000)
+            engine = FakeEngine()
+            output = root / "final.wav"
+            service = VoiceGenerationService(engine=engine)
+            result = service.generate(
+                "Prima propoziție. " + ("Acesta este un text suficient de lung. " * 8),
+                str(speaker),
+                output,
+                keep_segments=True,
+                max_segment_chars=80,
+                gap_ms=100,
+            )
+            self.assertTrue(result.is_file())
+            self.assertGreater(len(engine.calls), 1)
+            self.assertEqual(len(list((root / "final_segments").glob("*.wav"))), len(engine.calls))
+            with wave.open(str(output), "rb") as wav:
+                self.assertEqual(wav.getframerate(), 8000)
+                self.assertGreater(wav.getnframes(), 800 * len(engine.calls))
+
 
 if __name__ == "__main__":
     unittest.main()
