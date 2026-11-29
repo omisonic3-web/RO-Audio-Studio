@@ -2,7 +2,7 @@
 
 **Romanian AI Voice & Professional Audio Studio** — a local-first desktop workspace for Romanian speech generation and audio production.
 
-> Status: early foundation. Romanian TTS workspace, sentence-aware segmented generation, optional per-segment WAV export, six voice presets, XTTS input validation, a local model manager, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
+> Status: early foundation. Romanian TTS workspace, sentence-aware segmented generation, optional per-segment WAV export, a non-destructive WAV timeline editor, six voice presets, XTTS input validation, a local model manager, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
 
 ## Current features
 
