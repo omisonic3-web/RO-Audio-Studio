@@ -5,7 +5,7 @@ import wave
 from pathlib import Path
 
 
-def combine_segments(paths: list[str | Path], destination: str | Path, gap_ms: int = 250) -> Path:
+def combine_segments(\n    paths: list[str | Path],\n    destination: str | Path,\n    gap_ms: int = 250,\n    volumes: list[float] | None = None,\n) -> Path:
     """Combine ordered PCM16 mono/stereo WAV segments without modifying sources."""
     if not paths:
         raise ValueError("Adaugă cel puțin un segment audio.")
