@@ -179,26 +179,21 @@ class MainWindow:
                  bg="#142b2b", fg="#a4b9b2", justify="left",
                  font=("Segoe UI", 8)).pack(anchor="w", pady=(5, 0))
 
-        voice_tab = ttk.Frame(notebook, padding=22)
-        library_tab = ttk.Frame(notebook, padding=22)
-        sound_tab = ttk.Frame(notebook, padding=22)
-        process_tab = ttk.Frame(notebook, padding=22)
-        timeline_tab = ttk.Frame(notebook, padding=22)
-        home_tab = ttk.Frame(notebook, padding=22)
-        for key, page in [
-            ("home", home_tab), ("voice", voice_tab), ("library", library_tab),
-            ("sound", sound_tab), ("process", process_tab), ("timeline", timeline_tab)
-        ]:
+        self.scroll_canvases = {}
+        page_contents = {}
+        for key in ("home", "voice", "library", "sound", "process", "timeline"):
+            page = ttk.Frame(notebook)
             notebook.add(page, text=key)
             self.section_pages[key] = page
-        self.workspace_notebook = notebook
+            page_contents[key] = self._create_scrollable_page(page, key)
 
-        self._build_home_tab(home_tab)
-        self._build_voice_tab(voice_tab)
-        self._build_library_tab(library_tab)
-        self._build_sound_tab(sound_tab)
-        self._build_process_tab(process_tab)
-        self._build_timeline_tab(timeline_tab)
+        self.workspace_notebook = notebook
+        self._build_home_tab(page_contents["home"])
+        self._build_voice_tab(page_contents["voice"])
+        self._build_library_tab(page_contents["library"])
+        self._build_sound_tab(page_contents["sound"])
+        self._build_process_tab(page_contents["process"])
+        self._build_timeline_tab(page_contents["timeline"])
         self._show_section("home")
 
         footer = ttk.Frame(outer)
@@ -206,11 +201,67 @@ class MainWindow:
         ttk.Label(footer, textvariable=self.status_value, style="Muted.TLabel").pack(side="left")
         ttk.Button(footer, text="Diagnostic sistem", command=self._show_diagnostics).pack(side="right")
 
+    def _create_scrollable_page(self, page, key):
+        """Create a vertically scrollable content area for one workspace page."""
+        container = ttk.Frame(page)
+        container.pack(fill="both", expand=True)
+
+        canvas = tk.Canvas(
+            container, bg=self.colors["background"], highlightthickness=0,
+            borderwidth=0, yscrollincrement=24
+        )
+        scrollbar = ttk.Scrollbar(container, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+
+        content = ttk.Frame(canvas, padding=22)
+        window_id = canvas.create_window((0, 0), window=content, anchor="nw")
+
+        def update_scroll_region(_event=None):
+            canvas.configure(scrollregion=canvas.bbox("all"))
+
+        def fit_content_width(event):
+            canvas.itemconfigure(window_id, width=event.width)
+
+        content.bind("<Configure>", update_scroll_region)
+        canvas.bind("<Configure>", fit_content_width)
+
+        def activate_scroll(_event=None):
+            self._active_scroll_canvas = canvas
+
+        canvas.bind("<Enter>", activate_scroll)
+        content.bind("<Enter>", activate_scroll)
+        self.scroll_canvases[key] = canvas
+
+        if not hasattr(self, "_mousewheel_bound"):
+            self._active_scroll_canvas = canvas
+            self.root.bind_all("<MouseWheel>", self._on_mousewheel)
+            self.root.bind_all("<Button-4>", self._on_mousewheel)
+            self.root.bind_all("<Button-5>", self._on_mousewheel)
+            self._mousewheel_bound = True
+
+        return content
+
+    def _on_mousewheel(self, event):
+        canvas = getattr(self, "_active_scroll_canvas", None)
+        if canvas is None or not canvas.winfo_exists():
+            return
+        if getattr(event, "num", None) == 4:
+            delta = -3
+        elif getattr(event, "num", None) == 5:
+            delta = 3
+        else:
+            delta = -int(event.delta / 120) if event.delta else 0
+        if delta:
+            canvas.yview_scroll(delta, "units")
+
     def _show_section(self, key):
         page = self.section_pages.get(key)
         if page is None:
             return
         self.workspace_notebook.select(page)
+        self._active_scroll_canvas = self.scroll_canvases.get(key)
         for name, button in self.navigation_buttons.items():
             active = name == key
             button.configure(
