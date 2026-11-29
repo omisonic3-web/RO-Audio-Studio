@@ -450,6 +450,89 @@ class FoundationTests(unittest.TestCase):
             }), encoding="utf-8")
             self.assertEqual(load_timeline_project(project_file)["volumes"], [1.0])
 
+    def test_project_mixer_master_volume_and_crossfade(self):
+        import struct
+        from ro_audio_studio.services.audio_timeline import combine_segments, render_timeline_preview
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first, second = root / "one.wav", root / "two.wav"
+            for path, sample in ((first, 10000), (second, 20000)):
+                with wave.open(str(path), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(1000)
+                    wav.writeframes(struct.pack("<h", sample) * 10)
+            original_first, original_second = first.read_bytes(), second.read_bytes()
+            output = combine_segments(
+                [first, second], root / "crossfade.wav", gap_ms=500,
+                master_volume=0.5, crossfade_ms=4,
+            )
+            with wave.open(str(output), "rb") as wav:
+                actual = struct.unpack("<" + "h" * wav.getnframes(), wav.readframes(wav.getnframes()))
+            self.assertEqual(len(actual), 16)
+            self.assertEqual(actual[:6], (5000,) * 6)
+            self.assertEqual(actual[6:10], (5000, 6667, 8333, 10000))
+            self.assertEqual(actual[-6:], (10000,) * 6)
+            self.assertEqual(first.read_bytes(), original_first)
+            self.assertEqual(second.read_bytes(), original_second)
+            preview = render_timeline_preview(
+                [first, second], root / "preview.wav", gap_ms=0, master_volume=0.25,
+            )
+            self.assertTrue(preview.is_file())
+            with wave.open(str(preview), "rb") as wav:
+                samples = struct.unpack("<" + "h" * wav.getnframes(), wav.readframes(wav.getnframes()))
+            self.assertEqual(samples[:10], (2500,) * 10)
+
+    def test_project_mixer_rejects_invalid_master_and_crossfade(self):
+        from ro_audio_studio.services.audio_timeline import combine_segments
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(8000)
+                wav.writeframes(b"\\x01\\x00" * 20)
+            with self.assertRaisesRegex(ValueError, "master"):
+                combine_segments([source], Path(folder) / "bad.wav", master_volume=2.1)
+            with self.assertRaisesRegex(ValueError, "Crossfade"):
+                combine_segments([source], Path(folder) / "bad.wav", crossfade_ms=4000)
+
+    def test_timeline_project_round_trip_preserves_mixer_settings(self):
+        from ro_audio_studio.services.timeline_project import save_timeline_project, load_timeline_project
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "clip.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x00\\x00" * 50)
+            project_file = root / "mixer.roaudio"
+            save_timeline_project([source], project_file, master_volume=1.35, crossfade_ms=425)
+            loaded = load_timeline_project(project_file)
+            self.assertEqual(loaded["master_volume"], 1.35)
+            self.assertEqual(loaded["crossfade_ms"], 425)
+
+    def test_legacy_timeline_project_defaults_mixer_settings(self):
+        import json
+        from ro_audio_studio.services.timeline_project import load_timeline_project
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "clip.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x00\\x00" * 10)
+            project_file = root / "old.roaudio"
+            project_file.write_text(json.dumps({
+                "format": "ro-audio-studio-timeline", "format_version": 1,
+                "project_name": "Old", "gap_ms": 250, "segments": [str(source)],
+            }), encoding="utf-8")
+            loaded = load_timeline_project(project_file)
+            self.assertEqual(loaded["master_volume"], 1.0)
+            self.assertEqual(loaded["crossfade_ms"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
