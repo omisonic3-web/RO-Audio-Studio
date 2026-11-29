@@ -447,7 +447,11 @@ class MainWindow:
     def _build_timeline_tab(self, parent):
         self.timeline_paths = []
         self.timeline_volumes = []
+        self.timeline_fade_ins = []
+        self.timeline_fade_outs = []
         self.timeline_volume_value = tk.DoubleVar(value=100.0)
+        self.timeline_fade_in_value = tk.IntVar(value=0)
+        self.timeline_fade_out_value = tk.IntVar(value=0)
         self.timeline_gap = tk.IntVar(value=250)
         ttk.Label(parent, text="Editor de segmente", font=("Segoe UI Semibold", 18)).pack(anchor="w")
         ttk.Label(parent, text="Încarcă folderul cu segmente WAV generate. Reordonarea și eliminarea sunt non-distructive: fișierele originale nu sunt șterse sau modificate.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 14))
@@ -476,6 +480,12 @@ class MainWindow:
         self.timeline_volume_scale = ttk.Scale(controls, from_=0, to=200, variable=self.timeline_volume_value, command=self._timeline_set_volume)
         self.timeline_volume_scale.pack(fill="x", pady=4)
         ttk.Button(controls, text="Resetează la 100%", command=self._timeline_reset_volume).pack(fill="x", pady=3)
+        ttk.Label(controls, text="Fade-in (ms)").pack(anchor="w", pady=(14, 2))
+        ttk.Spinbox(controls, from_=0, to=5000, increment=50, textvariable=self.timeline_fade_in_value, width=8).pack(fill="x")
+        ttk.Label(controls, text="Fade-out (ms)").pack(anchor="w", pady=(8, 2))
+        ttk.Spinbox(controls, from_=0, to=5000, increment=50, textvariable=self.timeline_fade_out_value, width=8).pack(fill="x")
+        self.timeline_fade_in_value.trace_add("write", self._timeline_set_fades)
+        self.timeline_fade_out_value.trace_add("write", self._timeline_set_fades)
         waveform_header = ttk.Frame(parent)
         waveform_header.pack(fill="x", pady=(10, 4))
         ttk.Label(waveform_header, text="Formă de undă · segment selectat").pack(side="left")
@@ -509,6 +519,8 @@ class MainWindow:
                 destination,
                 gap_ms=int(self.timeline_gap.get()),
                 volumes=self.timeline_volumes,
+                fade_ins_ms=self.timeline_fade_ins,
+                fade_outs_ms=self.timeline_fade_outs,
             )
             self.timeline_status.set(f"Proiect salvat: {result.name}")
             messagebox.showinfo(
@@ -530,6 +542,8 @@ class MainWindow:
             project = load_timeline_project(source)
             self.timeline_paths = project["paths"]
             self.timeline_volumes = project["volumes"]
+            self.timeline_fade_ins = project["fade_ins_ms"]
+            self.timeline_fade_outs = project["fade_outs_ms"]
             self.timeline_gap.set(project["gap_ms"])
             self._timeline_refresh()
             missing = project["missing_files"]
@@ -588,24 +602,35 @@ class MainWindow:
         while len(self.timeline_volumes) < len(self.timeline_paths):
             self.timeline_volumes.append(1.0)
         self.timeline_volumes = self.timeline_volumes[:len(self.timeline_paths)]
+        for values in (self.timeline_fade_ins, self.timeline_fade_outs):
+            values.extend([0] * (len(self.timeline_paths) - len(values)))
+            del values[len(self.timeline_paths):]
         for index, path in enumerate(self.timeline_paths, start=1):
-            volume = round(self.timeline_volumes[index - 1] * 100)
-            self.timeline_list.insert(tk.END, f"{index:02d}. {path.name}  ·  {volume}%")
+            position = index - 1
+            volume = round(self.timeline_volumes[position] * 100)
+            fade_in, fade_out = self.timeline_fade_ins[position], self.timeline_fade_outs[position]
+            self.timeline_list.insert(tk.END, f"{index:02d}. {path.name}  ·  {volume}%  ·  IN {fade_in} ms / OUT {fade_out} ms")
         self.timeline_status.set(f"{len(self.timeline_paths)} segmente · ordinea din listă va fi folosită la export.")
         self._timeline_draw_waveform()
         selected = self._timeline_selected_index()
         if selected is not None and selected < len(self.timeline_volumes):
             self.timeline_volume_value.set(self.timeline_volumes[selected] * 100)
             self.timeline_volume_label.set(f"{round(self.timeline_volumes[selected] * 100)}%")
+            self.timeline_fade_in_value.set(self.timeline_fade_ins[selected])
+            self.timeline_fade_out_value.set(self.timeline_fade_outs[selected])
         else:
             self.timeline_volume_value.set(100.0)
             self.timeline_volume_label.set("100%")
+            self.timeline_fade_in_value.set(0)
+            self.timeline_fade_out_value.set(0)
 
     def _timeline_load_folder(self):
         folder = filedialog.askdirectory(title="Alege folderul cu segmente WAV")
         if folder:
             self.timeline_paths = sorted(Path(folder).glob("*.wav"), key=lambda item: item.name.lower())
             self.timeline_volumes = [1.0] * len(self.timeline_paths)
+            self.timeline_fade_ins = [0] * len(self.timeline_paths)
+            self.timeline_fade_outs = [0] * len(self.timeline_paths)
             self._timeline_refresh()
 
     def _timeline_add_files(self):
@@ -616,6 +641,8 @@ class MainWindow:
             if path.resolve() not in known:
                 self.timeline_paths.append(path)
                 self.timeline_volumes.append(1.0)
+                self.timeline_fade_ins.append(0)
+                self.timeline_fade_outs.append(0)
                 known.add(path.resolve())
         self._timeline_refresh()
 
@@ -631,6 +658,8 @@ class MainWindow:
         if 0 <= target < len(self.timeline_paths):
             self.timeline_paths[index], self.timeline_paths[target] = self.timeline_paths[target], self.timeline_paths[index]
             self.timeline_volumes[index], self.timeline_volumes[target] = self.timeline_volumes[target], self.timeline_volumes[index]
+            self.timeline_fade_ins[index], self.timeline_fade_ins[target] = self.timeline_fade_ins[target], self.timeline_fade_ins[index]
+            self.timeline_fade_outs[index], self.timeline_fade_outs[target] = self.timeline_fade_outs[target], self.timeline_fade_outs[index]
             self._timeline_refresh()
             self.timeline_list.selection_set(target)
 
@@ -639,6 +668,8 @@ class MainWindow:
         if index is not None:
             self.timeline_paths.pop(index)
             self.timeline_volumes.pop(index)
+            self.timeline_fade_ins.pop(index)
+            self.timeline_fade_outs.pop(index)
             self._timeline_refresh()
             if self.timeline_paths:
                 self.timeline_list.selection_set(min(index, len(self.timeline_paths) - 1))
@@ -649,6 +680,21 @@ class MainWindow:
         if index is not None and index < len(self.timeline_volumes):
             self.timeline_volume_value.set(self.timeline_volumes[index] * 100)
             self.timeline_volume_label.set(f"{round(self.timeline_volumes[index] * 100)}%")
+            self.timeline_fade_in_value.set(self.timeline_fade_ins[index])
+            self.timeline_fade_out_value.set(self.timeline_fade_outs[index])
+
+    def _timeline_set_fades(self, *_args):
+        index = self._timeline_selected_index()
+        if index is None or index >= len(self.timeline_paths):
+            return
+        try:
+            fade_in = max(0, min(5000, int(self.timeline_fade_in_value.get())))
+            fade_out = max(0, min(5000, int(self.timeline_fade_out_value.get())))
+        except (tk.TclError, ValueError):
+            return
+        self.timeline_fade_ins[index] = fade_in
+        self.timeline_fade_outs[index] = fade_out
+        self._timeline_refresh_labels()
 
     def _timeline_set_volume(self, value):
         index = self._timeline_selected_index()
@@ -696,7 +742,11 @@ class MainWindow:
             return
         try:
             from ro_audio_studio.services.audio_timeline import combine_segments
-            result = combine_segments(self.timeline_paths, destination, gap_ms=int(self.timeline_gap.get()), volumes=self.timeline_volumes)
+            result = combine_segments(
+                self.timeline_paths, destination, gap_ms=int(self.timeline_gap.get()),
+                volumes=self.timeline_volumes, fade_ins_ms=self.timeline_fade_ins,
+                fade_outs_ms=self.timeline_fade_outs,
+            )
             self.timeline_status.set(f"Export finalizat: {result}")
             messagebox.showinfo("Export reușit", f"Timeline exportat în:\n{result}")
         except Exception as exc:
