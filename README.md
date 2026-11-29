@@ -2,12 +2,12 @@
 
 **Romanian AI Voice & Professional Audio Studio** — a local-first desktop workspace for Romanian speech generation and audio production.
 
-> Status: early foundation. Romanian TTS workspace, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
+> Status: early foundation. Romanian TTS workspace, six voice presets, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
 
 ## Current features
 
 - Romanian-first desktop GUI built with Python Tkinter.
-- Optional Coqui XTTS-v2 adapter; CPU mode is the default.
+- Optional Coqui XTTS-v2 adapter; CPU mode is the default.\n- **Romanian voice presets:** Narrator, Audiobook, Documentary, Advertisement, Conversation and Expressive Voice. Each preset selects a practical starting speed; speed remains manually adjustable. Presets do not alter speaker identity or guarantee acting style.
 - Manual environment diagnostics for Python, Tkinter, PyTorch, Coqui, CUDA, disk space and export permissions.
 - Romanian text cleanup and local pronunciation overrides.
 - **Voice Library:** import named WAV speaker references, add descriptions, select them for TTS and remove library entries. Import requires explicit confirmation that the recorded speaker gave permission. Files and metadata stay local.
