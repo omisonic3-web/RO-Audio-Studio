@@ -455,6 +455,8 @@ class MainWindow:
         self.timeline_fade_in_value = tk.IntVar(value=0)
         self.timeline_fade_out_value = tk.IntVar(value=0)
         self.timeline_gap = tk.IntVar(value=250)
+        self.timeline_master_volume = tk.DoubleVar(value=100.0)
+        self.timeline_crossfade = tk.IntVar(value=0)
         ttk.Label(parent, text="Editor de segmente", font=("Segoe UI Semibold", 18)).pack(anchor="w")
         ttk.Label(parent, text="Încarcă folderul cu segmente WAV generate. Reordonarea și eliminarea sunt non-distructive: fișierele originale nu sunt șterse sau modificate.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 14))
         source = ttk.Frame(parent)
@@ -500,8 +502,22 @@ class MainWindow:
         self.waveform_canvas.bind("<Configure>", lambda _event: self._timeline_draw_waveform())
         options = ttk.Frame(parent)
         options.pack(fill="x", pady=12)
-        ttk.Label(options, text="Pauză între segmente (ms)").pack(side="left")
-        ttk.Spinbox(options, from_=0, to=3000, increment=50, textvariable=self.timeline_gap, width=8).pack(side="left", padx=8)
+        ttk.Label(options, text="Pauză (ms)").pack(side="left")
+        ttk.Spinbox(options, from_=0, to=3000, increment=50, textvariable=self.timeline_gap, width=7).pack(side="left", padx=(6, 14))
+        ttk.Label(options, text="Crossfade (ms)").pack(side="left")
+        ttk.Spinbox(options, from_=0, to=3000, increment=50, textvariable=self.timeline_crossfade, width=7).pack(side="left", padx=6)
+        mixer = ttk.LabelFrame(parent, text="Mixer proiect", padding=12)
+        mixer.pack(fill="x", pady=(4, 10))
+        ttk.Label(mixer, text="Volum master").pack(side="left")
+        self.timeline_master_label = tk.StringVar(value="100%")
+        ttk.Label(mixer, textvariable=self.timeline_master_label, style="Muted.TLabel").pack(side="left", padx=8)
+        ttk.Scale(mixer, from_=0, to=200, variable=self.timeline_master_volume, command=self._timeline_set_master).pack(side="left", fill="x", expand=True, padx=10)
+        ttk.Button(mixer, text="Resetează", command=lambda: self.timeline_master_volume.set(100.0)).pack(side="right")
+        ttk.Label(parent, text="Crossfade-ul înlocuiește pauza dintre segmente atunci când este activ.").pack(anchor="w")
+        preview_row = ttk.Frame(parent)
+        preview_row.pack(fill="x", pady=(6, 4))
+        ttk.Button(preview_row, text="PREVIZUALIZEAZĂ PROIECTUL COMPLET", command=self._timeline_preview_project).pack(side="left")
+        ttk.Button(preview_row, text="OPREȘTE REDAREA", command=self._timeline_stop_preview).pack(side="left", padx=8)
         ttk.Button(parent, text="EXPORTĂ TIMELINE-UL ÎNTR-UN WAV", style="Accent.TButton", command=self._timeline_export).pack(anchor="w", pady=6)
 
     def _timeline_save_project(self):
@@ -525,6 +541,8 @@ class MainWindow:
                 volumes=self.timeline_volumes,
                 fade_ins_ms=self.timeline_fade_ins,
                 fade_outs_ms=self.timeline_fade_outs,
+                master_volume=float(self.timeline_master_volume.get()) / 100.0,
+                crossfade_ms=int(self.timeline_crossfade.get()),
             )
             self.timeline_status.set(f"Proiect salvat: {result.name}")
             messagebox.showinfo(
@@ -549,6 +567,9 @@ class MainWindow:
             self.timeline_fade_ins = project["fade_ins_ms"]
             self.timeline_fade_outs = project["fade_outs_ms"]
             self.timeline_gap.set(project["gap_ms"])
+            self.timeline_master_volume.set(project["master_volume"] * 100.0)
+            self.timeline_crossfade.set(project["crossfade_ms"])
+            self.timeline_master_label.set(f"{round(project['master_volume'] * 100)}%")
             self._timeline_refresh()
             missing = project["missing_files"]
             if missing:
@@ -720,6 +741,10 @@ class MainWindow:
         if selected is not None and selected < len(self.timeline_paths):
             self.timeline_list.selection_set(selected)
 
+    def _timeline_set_master(self, value):
+        gain = max(0.0, min(2.0, float(value) / 100.0))
+        self.timeline_master_label.set(f"{round(gain * 100)}%")
+
     def _timeline_reset_volume(self):
         index = self._timeline_selected_index()
         if index is None:
@@ -782,6 +807,34 @@ class MainWindow:
             self._timeline_stop_preview()
             messagebox.showerror("Previzualizare cu efecte", str(exc))
 
+    def _timeline_preview_project(self):
+        if not self.timeline_paths:
+            messagebox.showwarning("Timeline gol", "Încarcă mai întâi segmente WAV.")
+            return
+        try:
+            self._timeline_stop_preview()
+            descriptor, preview_name = tempfile.mkstemp(prefix="ro_audio_project_preview_", suffix=".wav")
+            os.close(descriptor)
+            preview_path = Path(preview_name)
+            from ro_audio_studio.services.audio_timeline import render_timeline_preview
+            render_timeline_preview(
+                self.timeline_paths, preview_path,
+                gap_ms=int(self.timeline_gap.get()),
+                volumes=self.timeline_volumes,
+                fade_ins_ms=self.timeline_fade_ins,
+                fade_outs_ms=self.timeline_fade_outs,
+                master_volume=float(self.timeline_master_volume.get()) / 100.0,
+                crossfade_ms=int(self.timeline_crossfade.get()),
+            )
+            self._timeline_preview_path = preview_path
+            play_wav(preview_path)
+            self.timeline_status.set(
+                f"Previzualizare proiect complet · master {round(self.timeline_master_volume.get())}%"
+            )
+        except Exception as exc:
+            self._timeline_stop_preview()
+            messagebox.showerror("Previzualizare proiect", str(exc))
+
     def _timeline_export(self):
         if not self.timeline_paths:
             messagebox.showwarning("Timeline gol", "Încarcă sau adaugă mai întâi segmente WAV.")
@@ -795,6 +848,8 @@ class MainWindow:
                 self.timeline_paths, destination, gap_ms=int(self.timeline_gap.get()),
                 volumes=self.timeline_volumes, fade_ins_ms=self.timeline_fade_ins,
                 fade_outs_ms=self.timeline_fade_outs,
+                master_volume=float(self.timeline_master_volume.get()) / 100.0,
+                crossfade_ms=int(self.timeline_crossfade.get()),
             )
             self.timeline_status.set(f"Export finalizat: {result}")
             messagebox.showinfo("Export reușit", f"Timeline exportat în:\n{result}")
