@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ro_audio_studio.config import APP_NAME, APP_VERSION, OUTPUT_DIR
 from ro_audio_studio.engines.tts import CoquiXTTS
+from ro_audio_studio.services.diagnostics import format_diagnostics, run_diagnostics
 from ro_audio_studio.services.generation import VoiceGenerationService
 
 
@@ -70,6 +71,7 @@ class MainWindow:
         footer = ttk.Frame(outer)
         footer.pack(fill="x", pady=(14, 0))
         ttk.Label(footer, textvariable=self.status_value, style="Muted.TLabel").pack(side="left")
+        ttk.Button(footer, text="Diagnostic sistem", command=self._show_diagnostics).pack(side="right")
 
     def _build_voice_tab(self, parent):
         ttk.Label(parent, text="Generator vocal", font=("Segoe UI Semibold", 16)).pack(anchor="w")
@@ -141,6 +143,14 @@ class MainWindow:
     def _refresh_engine_status(self):
         status = CoquiXTTS(use_gpu=self.gpu_value.get()).status()
         self.voice_status.configure(text=f"Motor: {status.message}")
+
+    def _show_diagnostics(self):
+        try:
+            report = run_diagnostics()
+            details = format_diagnostics(report)
+            messagebox.showinfo("Diagnostic sistem", details)
+        except Exception as exc:
+            messagebox.showerror("Diagnostic", f"Verificarea a eșuat:\n{exc}")
 
     def _choose_reference(self):
         path = filedialog.askopenfilename(
