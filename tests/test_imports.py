@@ -201,6 +201,43 @@ class FoundationTests(unittest.TestCase):
                 self.assertEqual(wav.getframerate(), 8000)
                 self.assertGreater(wav.getnframes(), 800 * len(engine.calls))
 
+    def test_audio_timeline_combines_in_selected_order_with_gap(self):
+        import struct
+        from ro_audio_studio.services.audio_timeline import combine_segments
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            paths = []
+            for name, value in (("a.wav", 100), ("b.wav", 200)):
+                path = root / name
+                with wave.open(str(path), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(8000)
+                    wav.writeframes(struct.pack("<h", value) * 80)
+                paths.append(path)
+            output = combine_segments([paths[1], paths[0]], root / "timeline.wav", gap_ms=10)
+            with wave.open(str(output), "rb") as wav:
+                samples = struct.unpack("<" + "h" * wav.getnframes(), wav.readframes(wav.getnframes()))
+            self.assertEqual(samples[:80], (200,) * 80)
+            self.assertEqual(samples[160:240], (100,) * 80)
+            self.assertEqual(len(samples), 320)
+
+    def test_audio_timeline_rejects_mixed_sample_rates_and_source_overwrite(self):
+        from ro_audio_studio.services.audio_timeline import combine_segments
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first, second = root / "first.wav", root / "second.wav"
+            for path, rate in ((first, 8000), (second, 16000)):
+                with wave.open(str(path), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(rate)
+                    wav.writeframes(b"\\x00\\x00" * 100)
+            with self.assertRaisesRegex(ValueError, "același format"):
+                combine_segments([first, second], root / "out.wav")
+            with self.assertRaisesRegex(ValueError, "diferit"):
+                combine_segments([first], first)
+
 
 if __name__ == "__main__":
     unittest.main()
