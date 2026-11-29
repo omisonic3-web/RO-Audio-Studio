@@ -214,12 +214,21 @@ class MainWindow:
         body.pack(fill="both", expand=True)
         self.timeline_list = tk.Listbox(body, bg="#19212d", fg="#f0f4fa", selectbackground="#315f91", selectforeground="#ffffff", relief="flat", highlightthickness=0, font=("Segoe UI", 10), activestyle="none")
         self.timeline_list.pack(side="left", fill="both", expand=True)
+        self.timeline_list.bind("<<ListboxSelect>>", lambda _event: self._timeline_draw_waveform())
         controls = ttk.Frame(body)
         controls.pack(side="left", fill="y", padx=(12, 0))
         ttk.Button(controls, text="↑ Mută sus", command=lambda: self._timeline_move(-1)).pack(fill="x", pady=3)
         ttk.Button(controls, text="↓ Mută jos", command=lambda: self._timeline_move(1)).pack(fill="x", pady=3)
         ttk.Button(controls, text="Previzualizează", command=self._timeline_preview).pack(fill="x", pady=(12, 3))
         ttk.Button(controls, text="Elimină din listă", command=self._timeline_remove).pack(fill="x", pady=3)
+        waveform_header = ttk.Frame(parent)
+        waveform_header.pack(fill="x", pady=(10, 4))
+        ttk.Label(waveform_header, text="Formă de undă · segment selectat").pack(side="left")
+        self.timeline_waveform_status = tk.StringVar(value="Selectează un segment pentru vizualizare.")
+        ttk.Label(waveform_header, textvariable=self.timeline_waveform_status, style="Muted.TLabel").pack(side="right")
+        self.waveform_canvas = tk.Canvas(parent, height=92, bg="#19212d", highlightthickness=0)
+        self.waveform_canvas.pack(fill="x", pady=(0, 6))
+        self.waveform_canvas.bind("<Configure>", lambda _event: self._timeline_draw_waveform())
         options = ttk.Frame(parent)
         options.pack(fill="x", pady=12)
         ttk.Label(options, text="Pauză între segmente (ms)").pack(side="left")
@@ -290,11 +299,39 @@ class MainWindow:
         except Exception as exc:
             messagebox.showerror("Deschidere proiect", str(exc))
 
+    def _timeline_draw_waveform(self):
+        if not hasattr(self, "waveform_canvas"):
+            return
+        canvas = self.waveform_canvas
+        canvas.delete("all")
+        width = max(canvas.winfo_width(), 100)
+        height = max(canvas.winfo_height(), 40)
+        center = height // 2
+        canvas.create_line(0, center, width, center, fill="#405064")
+        index = self._timeline_selected_index()
+        if index is None or index >= len(self.timeline_paths):
+            self.timeline_waveform_status.set("Selectează un segment pentru vizualizare.")
+            return
+        try:
+            from ro_audio_studio.services.audio_timeline import waveform_peaks
+            peaks = waveform_peaks(self.timeline_paths[index], points=max(1, width // 2))
+            if not peaks:
+                self.timeline_waveform_status.set("Fișier audio gol.")
+                return
+            for point, peak in enumerate(peaks):
+                x = int(point * (width - 1) / max(1, len(peaks) - 1))
+                amplitude = max(1, int(peak * (height * 0.44)))
+                canvas.create_line(x, center - amplitude, x, center + amplitude, fill="#62a8ed", width=1)
+            self.timeline_waveform_status.set(f"{self.timeline_paths[index].name} · {len(peaks)} puncte")
+        except Exception as exc:
+            self.timeline_waveform_status.set(f"Nu se poate afișa forma de undă: {exc}")
+
     def _timeline_refresh(self):
         self.timeline_list.delete(0, tk.END)
         for index, path in enumerate(self.timeline_paths, start=1):
             self.timeline_list.insert(tk.END, f"{index:02d}. {path.name}")
         self.timeline_status.set(f"{len(self.timeline_paths)} segmente · ordinea din listă va fi folosită la export.")
+        self._timeline_draw_waveform()
 
     def _timeline_load_folder(self):
         folder = filedialog.askdirectory(title="Alege folderul cu segmente WAV")
