@@ -322,5 +322,65 @@ class FoundationTests(unittest.TestCase):
                 waveform_peaks(source, points=0)
 
 
+    def test_audio_timeline_applies_per_segment_gain_and_clips_pcm16(self):
+        import struct
+        from ro_audio_studio.services.audio_timeline import combine_segments
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first, second = root / "first.wav", root / "second.wav"
+            for path, sample in ((first, 10000), (second, 20000)):
+                with wave.open(str(path), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(8000)
+                    wav.writeframes(struct.pack("<h", sample) * 4)
+            output = combine_segments([first, second], root / "mixed.wav", gap_ms=0, volumes=[0.5, 2.0])
+            with wave.open(str(output), "rb") as wav:
+                samples = struct.unpack("<" + "h" * wav.getnframes(), wav.readframes(wav.getnframes()))
+            self.assertEqual(samples[:4], (5000,) * 4)
+            self.assertEqual(samples[4:], (32767,) * 4)
+            with self.assertRaisesRegex(ValueError, "fiecare segment"):
+                combine_segments([first, second], root / "bad.wav", volumes=[1.0])
+            with self.assertRaisesRegex(ValueError, "200%"):
+                combine_segments([first], root / "bad_gain.wav", volumes=[2.5])
+
+    def test_timeline_project_round_trip_preserves_segment_volumes(self):
+        from ro_audio_studio.services.timeline_project import save_timeline_project, load_timeline_project
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first, second = root / "first.wav", root / "second.wav"
+            for path in (first, second):
+                with wave.open(str(path), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(2)
+                    wav.setframerate(16000)
+                    wav.writeframes(b"\\x00\\x00" * 10)
+            project_file = root / "volumes.roaudio"
+            save_timeline_project([first, second], project_file, volumes=[0.75, 1.5])
+            loaded = load_timeline_project(project_file)
+            self.assertEqual(loaded["volumes"], [0.75, 1.5])
+
+    def test_timeline_project_defaults_legacy_projects_to_unity_volume(self):
+        import json
+        from ro_audio_studio.services.timeline_project import load_timeline_project
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            audio = root / "segment.wav"
+            with wave.open(str(audio), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(16000)
+                wav.writeframes(b"\\x00\\x00" * 10)
+            project_file = root / "legacy.roaudio"
+            project_file.write_text(json.dumps({
+                "format": "ro-audio-studio-timeline",
+                "format_version": 1,
+                "project_name": "Legacy",
+                "gap_ms": 250,
+                "segments": [str(audio)],
+            }), encoding="utf-8")
+            self.assertEqual(load_timeline_project(project_file)["volumes"], [1.0])
+
+
 if __name__ == "__main__":
     unittest.main()
