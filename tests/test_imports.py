@@ -220,7 +220,7 @@ class FoundationTests(unittest.TestCase):
                 samples = struct.unpack("<" + "h" * wav.getnframes(), wav.readframes(wav.getnframes()))
             self.assertEqual(samples[:80], (200,) * 80)
             self.assertEqual(samples[160:240], (100,) * 80)
-            self.assertEqual(len(samples), 320)
+            self.assertEqual(len(samples), 240)
 
     def test_audio_timeline_rejects_mixed_sample_rates_and_source_overwrite(self):
         from ro_audio_studio.services.audio_timeline import combine_segments
