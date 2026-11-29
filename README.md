@@ -2,15 +2,16 @@
 
 **Romanian AI Voice & Professional Audio Studio** — a local-first desktop workspace for Romanian speech generation and audio production.
 
-> Status: early foundation. The Romanian voice workspace, environment diagnostics and dependency-free WAV processing are available. AI model execution remains optional.
+> Status: early foundation. Romanian TTS workspace, environment diagnostics, WAV processing and a local voice-reference library are available. AI model execution remains optional.
 
 ## Current features
 
 - Romanian-first desktop GUI built with Python Tkinter.
 - Optional Coqui XTTS-v2 adapter; CPU mode is the default.
 - Manual environment diagnostics for Python, Tkinter, PyTorch, Coqui, CUDA, disk space and export permissions.
-- Romanian text cleanup and local pronunciation overrides in `data/pronunciation.json`.
-- WAV processing: peak normalization, leading/trailing silence trimming, fade-in/fade-out and Windows preview controls.
+- Romanian text cleanup and local pronunciation overrides.
+- **Voice Library:** import named WAV speaker references, add descriptions, select them for TTS and remove library entries. Import requires explicit confirmation that the recorded speaker gave permission. Files and metadata stay local.
+- **WAV processing:** peak normalization, leading/trailing silence trimming, fade-in/fade-out and Windows preview controls.
 - Processing accepts uncompressed PCM WAV, 16-bit, mono or stereo. Other formats/bit depths are rejected clearly.
 - Processing writes to a separate destination; it never overwrites the source.
 - No AI model is downloaded automatically and no audio is uploaded.
@@ -30,9 +31,13 @@ cd RO-Audio-Studio
 python app.py
 ```
 
+## Voice Library
+
+Open **BIBLIOTECA VOCALĂ**, choose **Adaugă voce**, select a WAV PCM 16-bit mono/stereo recording, provide a label and optional description, and confirm you have the speaker's explicit permission. The app copies the recording into `data/voices/` and stores metadata in `data/voice_library.json`. Use **Folosește pentru TTS** to select a library entry as the XTTS reference. Removing an entry asks whether its copied WAV should also be deleted.
+
 ## WAV processing
 
-Open the **PROCESARE AUDIO** tab, choose a PCM WAV source and a different output path, select operations, then choose **PROCESEAZĂ ȘI EXPORTĂ WAV**. Preview buttons play source or processed WAV asynchronously on Windows; use **OPREȘTE REDAREA** to stop playback.
+Open **PROCESARE AUDIO**, choose a PCM WAV source and a different output path, select operations, then choose **PROCESEAZĂ ȘI EXPORTĂ WAV**. Preview buttons play source or processed WAV asynchronously on Windows; use **OPREȘTE REDAREA** to stop playback.
 
 ## Optional Romanian TTS engine
 
@@ -45,26 +50,11 @@ python -m pip install --upgrade pip
 pip install -r requirements-tts.txt
 ```
 
-The first generation may download XTTS-v2 model files. Provide a WAV reference only when you have the speaker's informed permission. Keep recordings local.
-
-## Project structure
-
-```text
-app.py
-src/ro_audio_studio/
-  engines/tts/
-  services/
-    audio_processing.py
-    diagnostics.py
-    generation.py
-    text_preprocessing.py
-  ui/main_window.py
-tests/
-```
+The first generation may download XTTS-v2 model files. Use reference recordings only with the speaker's informed permission. Keep recordings local.
 
 ## Privacy and consent
 
-Voice reference recordings can contain biometric-like identifying information. Keep them local, obtain explicit permission, and never use the tool to impersonate someone or mislead listeners.
+Voice reference recordings can contain sensitive identifying audio. Obtain explicit permission, keep files local, and never use the tool to impersonate someone or mislead listeners. Library metadata and WAV files are not uploaded by the app.
 
 ## Roadmap
 
