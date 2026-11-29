@@ -344,6 +344,25 @@ class FoundationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "200%"):
                 combine_segments([first], root / "bad_gain.wav", volumes=[2.5])
 
+    def test_segment_preview_renders_current_volume_and_fades_without_touching_source(self):
+        import struct
+        from ro_audio_studio.services.audio_timeline import render_segment_preview
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source.wav"
+            with wave.open(str(source), "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(1000)
+                wav.writeframes(struct.pack("<" + "h" * 8, *([10000] * 8)))
+            original = source.read_bytes()
+            output = render_segment_preview(source, root / "preview.wav", volume=0.5, fade_in_ms=4, fade_out_ms=4)
+            with wave.open(str(output), "rb") as wav:
+                samples = struct.unpack("<" + "h" * wav.getnframes(), wav.readframes(wav.getnframes()))
+            self.assertEqual(samples, (0, 1250, 2500, 3750, 3750, 2500, 1250, 0))
+            self.assertEqual(source.read_bytes(), original)
+            self.assertNotEqual(source, output)
+
     def test_timeline_fades_are_applied_independently_and_preserve_sources(self):
         import struct
         from ro_audio_studio.services.audio_timeline import combine_segments
