@@ -7,7 +7,9 @@
 ## Current features
 
 - Romanian-first desktop GUI built with Python Tkinter.
-- Optional Coqui XTTS-v2 adapter; CPU mode is the default.\n- XTTS validates reference WAV format, sample rate and duration before loading the model; sentence splitting is enabled for longer text.\n- **Romanian voice presets:** Narrator, Audiobook, Documentary, Advertisement, Conversation and Expressive Voice. Each preset selects a practical starting speed; speed remains manually adjustable. Presets do not alter speaker identity or guarantee acting style.
+- Optional Coqui XTTS-v2 adapter; CPU mode is the default.
+- XTTS validates reference WAV format, sample rate and duration before loading the model; sentence splitting is enabled for longer text.
+- **Romanian voice presets:** Narrator, Audiobook, Documentary, Advertisement, Conversation and Expressive Voice. Each preset selects a practical starting speed; speed remains manually adjustable. Presets do not alter speaker identity or guarantee acting style.
 - Manual environment diagnostics for Python, Tkinter, PyTorch, Coqui, CUDA, disk space and export permissions.
 - Romanian text cleanup and local pronunciation overrides.
 - **Voice Library:** import named WAV speaker references, add descriptions, select them for TTS and remove library entries. Import requires explicit confirmation that the recorded speaker gave permission. Files and metadata stay local.
