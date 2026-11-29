@@ -199,6 +199,8 @@ class MainWindow:
 
     def _build_timeline_tab(self, parent):
         self.timeline_paths = []
+        self.timeline_volumes = []
+        self.timeline_volume_value = tk.DoubleVar(value=100.0)
         self.timeline_gap = tk.IntVar(value=250)
         ttk.Label(parent, text="Editor vocal · timeline", font=("Segoe UI Semibold", 16)).pack(anchor="w")
         ttk.Label(parent, text="Încarcă folderul cu segmente WAV generate. Reordonarea și eliminarea sunt non-distructive: fișierele originale nu sunt șterse sau modificate.", style="Muted.TLabel", wraplength=850).pack(anchor="w", pady=(5, 14))
@@ -221,6 +223,12 @@ class MainWindow:
         ttk.Button(controls, text="↓ Mută jos", command=lambda: self._timeline_move(1)).pack(fill="x", pady=3)
         ttk.Button(controls, text="Previzualizează", command=self._timeline_preview).pack(fill="x", pady=(12, 3))
         ttk.Button(controls, text="Elimină din listă", command=self._timeline_remove).pack(fill="x", pady=3)
+        ttk.Label(controls, text="Volum segment").pack(anchor="w", pady=(14, 2))
+        self.timeline_volume_label = tk.StringVar(value="100%")
+        ttk.Label(controls, textvariable=self.timeline_volume_label, style="Muted.TLabel").pack(anchor="w")
+        self.timeline_volume_scale = ttk.Scale(controls, from_=0, to=200, variable=self.timeline_volume_value, command=self._timeline_set_volume)
+        self.timeline_volume_scale.pack(fill="x", pady=4)
+        ttk.Button(controls, text="Resetează la 100%", command=self._timeline_reset_volume).pack(fill="x", pady=3)
         waveform_header = ttk.Frame(parent)
         waveform_header.pack(fill="x", pady=(10, 4))
         ttk.Label(waveform_header, text="Formă de undă · segment selectat").pack(side="left")
@@ -253,6 +261,7 @@ class MainWindow:
                 self.timeline_paths,
                 destination,
                 gap_ms=int(self.timeline_gap.get()),
+                volumes=self.timeline_volumes,
             )
             self.timeline_status.set(f"Proiect salvat: {result.name}")
             messagebox.showinfo(
@@ -273,6 +282,7 @@ class MainWindow:
             from ro_audio_studio.services.timeline_project import load_timeline_project
             project = load_timeline_project(source)
             self.timeline_paths = project["paths"]
+            self.timeline_volumes = project["volumes"]
             self.timeline_gap.set(project["gap_ms"])
             self._timeline_refresh()
             missing = project["missing_files"]
@@ -328,15 +338,27 @@ class MainWindow:
 
     def _timeline_refresh(self):
         self.timeline_list.delete(0, tk.END)
+        while len(self.timeline_volumes) < len(self.timeline_paths):
+            self.timeline_volumes.append(1.0)
+        self.timeline_volumes = self.timeline_volumes[:len(self.timeline_paths)]
         for index, path in enumerate(self.timeline_paths, start=1):
-            self.timeline_list.insert(tk.END, f"{index:02d}. {path.name}")
+            volume = round(self.timeline_volumes[index - 1] * 100)
+            self.timeline_list.insert(tk.END, f"{index:02d}. {path.name}  ·  {volume}%")
         self.timeline_status.set(f"{len(self.timeline_paths)} segmente · ordinea din listă va fi folosită la export.")
         self._timeline_draw_waveform()
+        selected = self._timeline_selected_index()
+        if selected is not None and selected < len(self.timeline_volumes):
+            self.timeline_volume_value.set(self.timeline_volumes[selected] * 100)
+            self.timeline_volume_label.set(f"{round(self.timeline_volumes[selected] * 100)}%")
+        else:
+            self.timeline_volume_value.set(100.0)
+            self.timeline_volume_label.set("100%")
 
     def _timeline_load_folder(self):
         folder = filedialog.askdirectory(title="Alege folderul cu segmente WAV")
         if folder:
             self.timeline_paths = sorted(Path(folder).glob("*.wav"), key=lambda item: item.name.lower())
+            self.timeline_volumes = [1.0] * len(self.timeline_paths)
             self._timeline_refresh()
 
     def _timeline_add_files(self):
@@ -346,6 +368,7 @@ class MainWindow:
             path = Path(item)
             if path.resolve() not in known:
                 self.timeline_paths.append(path)
+                self.timeline_volumes.append(1.0)
                 known.add(path.resolve())
         self._timeline_refresh()
 
@@ -360,6 +383,7 @@ class MainWindow:
         target = index + offset
         if 0 <= target < len(self.timeline_paths):
             self.timeline_paths[index], self.timeline_paths[target] = self.timeline_paths[target], self.timeline_paths[index]
+            self.timeline_volumes[index], self.timeline_volumes[target] = self.timeline_volumes[target], self.timeline_volumes[index]
             self._timeline_refresh()
             self.timeline_list.selection_set(target)
 
@@ -367,9 +391,37 @@ class MainWindow:
         index = self._timeline_selected_index()
         if index is not None:
             self.timeline_paths.pop(index)
+            self.timeline_volumes.pop(index)
             self._timeline_refresh()
             if self.timeline_paths:
                 self.timeline_list.selection_set(min(index, len(self.timeline_paths) - 1))
+
+    def _timeline_set_volume(self, value):
+        index = self._timeline_selected_index()
+        if index is None or index >= len(self.timeline_volumes):
+            return
+        gain = max(0.0, min(2.0, float(value) / 100.0))
+        self.timeline_volumes[index] = gain
+        self.timeline_volume_label.set(f"{round(gain * 100)}%")
+        self._timeline_refresh_labels()
+
+    def _timeline_refresh_labels(self):
+        selected = self._timeline_selected_index()
+        self.timeline_list.delete(0, tk.END)
+        for index, path in enumerate(self.timeline_paths, start=1):
+            volume = round(self.timeline_volumes[index - 1] * 100)
+            self.timeline_list.insert(tk.END, f"{index:02d}. {path.name}  ·  {volume}%")
+        if selected is not None and selected < len(self.timeline_paths):
+            self.timeline_list.selection_set(selected)
+
+    def _timeline_reset_volume(self):
+        index = self._timeline_selected_index()
+        if index is None:
+            return
+        self.timeline_volumes[index] = 1.0
+        self.timeline_volume_value.set(100.0)
+        self.timeline_volume_label.set("100%")
+        self._timeline_refresh_labels()
 
     def _timeline_preview(self):
         index = self._timeline_selected_index()
@@ -390,7 +442,7 @@ class MainWindow:
             return
         try:
             from ro_audio_studio.services.audio_timeline import combine_segments
-            result = combine_segments(self.timeline_paths, destination, gap_ms=int(self.timeline_gap.get()))
+            result = combine_segments(self.timeline_paths, destination, gap_ms=int(self.timeline_gap.get()), volumes=self.timeline_volumes)
             self.timeline_status.set(f"Export finalizat: {result}")
             messagebox.showinfo("Export reușit", f"Timeline exportat în:\n{result}")
         except Exception as exc:
